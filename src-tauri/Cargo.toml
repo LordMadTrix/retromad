@@ -1,0 +1,61 @@
+[package]
+name = "retromad"
+version = "1.1.0"
+description = "RetroMad - Frontend Retrogaming & Borne d'Arcade (Backend Natif Rust)"
+authors = ["RetroMad Team"]
+license = "MIT"
+edition = "2021"
+rust-version = "1.77.2"
+
+[lib]
+name = "retromad_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+# Active par défaut le protocole embarqué (sert dist/ directement depuis l'exécutable sans serveur localhost:5173).
+# En mode développement HMR avec Vite, utiliser `--no-default-features`.
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+tokio-tungstenite = "0.24"
+futures-util = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+walkdir = "2"
+notify = "6"
+crc32fast = "1"
+md-5 = "0.10"
+sha2 = "0.10"
+base64 = "0.22"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+qrcode = { version = "0.14", default-features = false }
+png = "0.17"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+rayon = "1.10"
+rusqlite = { version = "0.32", features = ["bundled"] }
+gilrs = "0.11"
+rfd = "0.15"
+open = "5"
+chrono = { version = "0.4", features = ["serde"] }
+urlencoding = "2"
+regex = "1"
+rand = "0.8"
+dirs = "5"
+local-ip-address = "0.6"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Storage_FileSystem",
+    "Win32_UI_Input_KeyboardAndMouse",
+] }
+
+[dev-dependencies]
+tempfile = "3"
