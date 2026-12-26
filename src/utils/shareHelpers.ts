@@ -1,4 +1,4 @@
-import { Recording, ShareNetwork } from '../../electron/types';
+import { Recording, ShareNetwork } from '../types';
 
 /** Indique si l'appli tourne dans Electron (desktop) ou dans un navigateur web. */
 const isDesktopApp: boolean = typeof window !== 'undefined' && !!window.isElectron;

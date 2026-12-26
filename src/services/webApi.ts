@@ -1,14 +1,60 @@
-import { SYSTEMS } from '../../electron/data/systems';
-import { COMPANIES } from '../../electron/data/companies';
-import { BUILTIN_EMULATORS } from '../../electron/data/emulators';
-import { ALL_BIOS_DEFINITIONS } from '../../electron/data/biosData';
-import { AppSettings, BiosStatus, Company, EmulatorProfile, ExtensionInfo, ExtensionProgress, Game, ScrapeCandidate, System } from '../types';
+import {
+  AppSettings,
+  BiosDefinition,
+  BiosStatus,
+  Company,
+  EmulatorProfile,
+  ExtensionInfo,
+  ExtensionProgress,
+  Game,
+  ScrapeCandidate,
+  System,
+} from '../types';
 import {
   getStoredGames,
   saveStoredGames,
   filterOutDeletedGames,
 } from './romStorage';
 import { scanPublicRomsManifest } from './romScanner';
+
+// Chargement paresseux (code-split) du catalogue patrimonial en mode Web uniquement :
+// en mode natif Rust (Tauri), ces 425 Ko ne sont jamais téléchargés ni parsés dans le chunk principal JS.
+let cachedSystemsCatalog: System[] | null = null;
+let cachedCompaniesCatalog: Company[] | null = null;
+let cachedEmulatorsCatalog: EmulatorProfile[] | null = null;
+let cachedBiosCatalog: BiosDefinition[] | null = null;
+
+async function loadFactorySystems(): Promise<System[]> {
+  if (!cachedSystemsCatalog) {
+    const mod = await import('../../src-tauri/data/systems.json');
+    cachedSystemsCatalog = (mod.default ?? mod) as unknown as System[];
+  }
+  return cachedSystemsCatalog;
+}
+
+async function loadFactoryCompanies(): Promise<Company[]> {
+  if (!cachedCompaniesCatalog) {
+    const mod = await import('../../src-tauri/data/companies.json');
+    cachedCompaniesCatalog = (mod.default ?? mod) as unknown as Company[];
+  }
+  return cachedCompaniesCatalog;
+}
+
+async function loadFactoryEmulators(): Promise<EmulatorProfile[]> {
+  if (!cachedEmulatorsCatalog) {
+    const mod = await import('../../src-tauri/data/emulators.json');
+    cachedEmulatorsCatalog = (mod.default ?? mod) as unknown as EmulatorProfile[];
+  }
+  return cachedEmulatorsCatalog;
+}
+
+async function loadFactoryBios(): Promise<BiosDefinition[]> {
+  if (!cachedBiosCatalog) {
+    const mod = await import('../../src-tauri/data/bios.json');
+    cachedBiosCatalog = (mod.default ?? mod) as unknown as BiosDefinition[];
+  }
+  return cachedBiosCatalog;
+}
 
 const STORAGE_KEY_SETTINGS = 'retromad_web_settings';
 
@@ -411,11 +457,13 @@ export function createWebApi() {
     },
 
     getSystems: async () => {
-      return loadCached('systems', SYSTEMS);
+      const factory = await loadFactorySystems();
+      return loadCached('systems', factory);
     },
 
     getCompanies: async () => {
-      return loadCached('companies', COMPANIES);
+      const factory = await loadFactoryCompanies();
+      return loadCached('companies', factory);
     },
 
     getGames: async (): Promise<Game[]> => {
@@ -536,6 +584,7 @@ export function createWebApi() {
     },
 
     checkBios: async (): Promise<BiosStatus[]> => {
+      const biosDefs = await loadFactoryBios();
       // Vérification réelle : le manifest central liste les BIOS attendus,
       // et on teste leur présence effective via un fetch HEAD sur /bios/*.
       let manifestFiles: Record<string, any> = {};
@@ -550,7 +599,7 @@ export function createWebApi() {
       }
 
       const statuses: BiosStatus[] = await Promise.all(
-        ALL_BIOS_DEFINITIONS.map(async (def) => {
+        biosDefs.map(async (def) => {
           let found = false;
           // 1) présent dans le manifest central ET physiquement servi ?
           if (manifestFiles[def.filename]) {
@@ -601,11 +650,12 @@ export function createWebApi() {
     },
 
     getEmulators: async (): Promise<EmulatorProfile[]> => {
-      return loadCached('emulators', BUILTIN_EMULATORS);
+      const factory = await loadFactoryEmulators();
+      return loadCached('emulators', factory);
     },
 
     // Persistance web des éditeurs admin (consoles / firmes / émulateurs)
-    // Electron passe par le filesystem ; le web stocke dans localStorage.
+    // Le mode bureau passe par SQLite Rust ; le web stocke dans localStorage.
     saveSystems: async (systems: System[]): Promise<boolean> => {
       try {
         localStorage.setItem('retromad_systems_cache', JSON.stringify(systems));
@@ -634,7 +684,8 @@ export function createWebApi() {
     },
 
     detectEmulators: async (): Promise<EmulatorProfile[]> => {
-      return BUILTIN_EMULATORS.map((e) => ({
+      const factory = await loadFactoryEmulators();
+      return factory.map((e) => ({
         ...e,
         isDetected: true,
         detectedPath: e.executableLinux,
@@ -642,7 +693,8 @@ export function createWebApi() {
     },
 
     listExtensions: async (): Promise<ExtensionInfo[]> => {
-      return SYSTEMS.map((s, idx) => ({
+      const systems = await loadFactorySystems();
+      return systems.map((s, idx) => ({
         id: s.id,
         name: `${s.name} (${s.defaultCoreLinux || 'Libretro'})`,
         coreName: s.defaultCoreLinux || `${s.id}_libretro`,
@@ -653,9 +705,10 @@ export function createWebApi() {
     },
 
     installAllExtensions: async (): Promise<{ success: number; failed: number; total: number }> => {
-      const total = SYSTEMS.length;
+      const systems = await loadFactorySystems();
+      const total = systems.length;
       for (let i = 0; i < total; i++) {
-        const sys = SYSTEMS[i];
+        const sys = systems[i];
         await new Promise((r) => setTimeout(r, 60));
         extensionListeners.forEach((fn) =>
           fn({
@@ -690,7 +743,8 @@ export function createWebApi() {
     },
 
     createRomsFolders: async (): Promise<{ created: number; total: number }> => {
-      return { created: SYSTEMS.length, total: SYSTEMS.length };
+      const systems = await loadFactorySystems();
+      return { created: systems.length, total: systems.length };
     },
 
     onExtensionProgress: (callback: (data: ExtensionProgress) => void) => {

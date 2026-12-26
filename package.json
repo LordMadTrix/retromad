@@ -1,19 +1,26 @@
 {
   "name": "retromad",
-  "version": "1.1.0",
-  "description": "Frontend Retrogaming Moderne compatible Windows et Linux",
-  "main": "dist-electron/main.js",
+  "version": "1.2.0",
+  "description": "Frontend Retrogaming & Borne d'Arcade Natif Rust (Tauri v2) compatible Windows et Linux",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5173",
-    "build": "vite build && tsc -p tsconfig.electron.json",
+    "build": "vite build && cargo build --manifest-path src-tauri/Cargo.toml --release",
     "build:web": "vite build",
-    "build:electron": "tsc -p tsconfig.electron.json",
-    "preview": "vite preview --host 0.0.0.0 --port 5173",
-    "lint": "tsc --noEmit",
-    "test": "npx tsx test/verify.ts"
+    "rust:icons": "node scripts/generate-icons.cjs",
+    "rust:dev": "cargo run --manifest-path src-tauri/Cargo.toml --no-default-features",
+    "rust:build": "cargo build --manifest-path src-tauri/Cargo.toml --release",
+    "rust:test": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "tauri:dev": "vite dev && cargo run --manifest-path src-tauri/Cargo.toml --no-default-features",
+    "tauri:build": "npm run build:web && cargo build --manifest-path src-tauri/Cargo.toml --release",
+    "check:types": "tsc --noEmit",
+    "check:types:watch": "tsc --noEmit --watch",
+    "lint": "eslint 'src/**/*.{ts,tsx}' --max-warnings 50",
+    "format": "prettier --write 'src/**/*.{ts,tsx,rs}'"
   },
   "keywords": [
     "retrogaming",
+    "rust",
+    "tauri",
     "frontend",
     "emulator",
     "roms",
@@ -29,51 +36,19 @@
     "lucide-react": "^1.16.0",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "ws": "^8.22.0"
+    "react-dom": "^18.3.1"
   },
   "devDependencies": {
-    "@resvg/resvg-js": "^2.6.2",
     "@types/canvas-confetti": "^1.9.0",
     "@types/node": "^22.13.0",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
-    "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
-    "concurrently": "^9.1.2",
-    "cross-env": "^7.0.3",
-    "electron": "^34.2.0",
-    "electron-builder": "^25.1.8",
     "postcss": "^8.5.1",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.3",
-    "vite": "^6.1.0",
-    "wait-on": "^8.0.2"
-  },
-  "build": {
-    "appId": "com.retromad.frontend",
-    "productName": "RetroMad",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "dist/**/*",
-      "dist-electron/**/*"
-    ],
-    "linux": {
-      "target": [
-        "AppImage",
-        "deb"
-      ],
-      "category": "Game"
-    },
-    "win": {
-      "target": [
-        "nsis",
-        "portable"
-      ]
-    }
+    "vite": "^6.1.0"
   }
 }

@@ -21,8 +21,8 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-blue?style=for-the-badge&logo=linux" alt="Linux & Windows" />
-  <img src="https://img.shields.io/badge/Stack-React%2018%20%7C%20TypeScript%20%7C%20Vite%20%7C%20Electron-61dafb?style=for-the-badge&logo=react" alt="Tech Stack" />
-  <img src="https://img.shields.io/badge/Tests-58%20Pass%C3%A9s-emerald?style=for-the-badge&logo=checkmarx" alt="58 Tests Passed" />
+  <img src="https://img.shields.io/badge/Stack-Rust%20%7C%20Tauri%20v2%20%7C%20React%2018%20%7C%20TypeScript-dea584?style=for-the-badge&logo=rust" alt="Tech Stack" />
+  <img src="https://img.shields.io/badge/Tests-Rust%20%2B%20TS%20Pass%C3%A9s-emerald?style=for-the-badge&logo=checkmarx" alt="Tests Passed" />
   <img src="https://img.shields.io/badge/License-MIT-purple?style=for-the-badge" alt="License MIT" />
 </p>
 
@@ -111,8 +111,9 @@ Basculez à tout moment entre plusieurs filtres graphiques haute fidélité (tou
 ## 🚀 Démarrage Rapide
 
 ### Prérequis
-- **Node.js 18+** (Node 20 ou 22 recommandé)
-- **Linux** (Ubuntu, Debian, Arch, Fedora...) ou **Windows 10/11**
+- **Rust & Cargo** (édition 2021, via [rustup.rs](https://rustup.rs/))
+- **Node.js 18+** (pour compiler le bundle frontend Vite)
+- **Linux** (Ubuntu, Debian, Arch, Fedora... avec WebKitGTK) ou **Windows 10/11** (WebView2 intégré)
 - **RetroArch** (ou vos émulateurs favoris) installé sur votre système
 
 ### Lancement en 1 clic
@@ -133,18 +134,18 @@ launch.bat
 git clone https://github.com/LordMadTrix/retromad.git
 cd retromad
 
-# 2. Installer les dépendances
+# 2. Installer les dépendances frontend
 npm install
 
-# 3. Lancer en mode développement
-npm run dev
+# 3. Lancer en mode développement (Vite + Moteur Rust)
+launch.bat --dev   # Windows
+./launch.sh --dev  # Linux
 
-# 4. Exécuter la suite de tests automatisés (58 tests)
-npm test
+# 4. Exécuter les tests unitaires et d'intégration Rust
+npm run rust:test
 
-# 5. Compiler l'exécutable de production
-npm run build
-npm run dist
+# 5. Compiler le binaire natif Rust de production (src-tauri/target/release/retromad)
+npm run rust:build
 ```
 
 ---

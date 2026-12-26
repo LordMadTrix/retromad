@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Bug, ExternalLink, RefreshCw, Plus, User, Calendar, Tag, CheckCircle, Circle, AlertCircle } from 'lucide-react';
-import { GitHubIssue } from '../../electron/types';
+import { GitHubIssue } from '../types';
 
 const GITHUB_REPO = 'LordMadTrix/retromad';
 

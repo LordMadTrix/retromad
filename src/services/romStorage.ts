@@ -1,4 +1,5 @@
 import { Game } from '../types';
+import { isTauriEnvironment } from './tauriApi';
 
 export const STORAGE_KEY_GAMES = 'retromad_games';
 export const STORAGE_KEY_DELETED_IDS = 'retromad_deleted_game_ids';
@@ -117,12 +118,11 @@ export function filterOutDeletedGames(games: Game[]): Game[] {
 }
 
 /**
- * Charge les jeux persistés depuis localStorage.
- * Renvoie null si aucune entrée n'a encore été écrite (premier lancement).
- * Renvoie [] si l'utilisateur a supprimé tous ses jeux (évite de réinjecter les démos).
+ * Charge les jeux persistés depuis localStorage (uniquement en mode navigateur Web).
+ * En mode natif Rust (Tauri), la base SQLite embarquée fait foi sans limite de 5 Mo.
  */
 export function getStoredGames(): Game[] | null {
-  if (typeof window === 'undefined') return null;
+  if (typeof window === 'undefined' || isTauriEnvironment()) return null;
 
   try {
     const raw = localStorage.getItem(STORAGE_KEY_GAMES);
@@ -139,10 +139,11 @@ export function getStoredGames(): Game[] | null {
 }
 
 /**
- * Enregistre la ludothèque dans localStorage et synchronise l'API.
+ * Enregistre la ludothèque dans localStorage uniquement en mode navigateur Web.
+ * En mode natif Rust (Tauri), SQLite gère des dizaines de milliers de ROMs sans saturer WebView2.
  */
 export function saveStoredGames(games: Game[]): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || isTauriEnvironment()) return;
 
   try {
     const cleaned = filterOutDeletedGames(games);

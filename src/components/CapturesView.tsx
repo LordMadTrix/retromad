@@ -3,7 +3,7 @@ import {
   Video, Square, XCircle, Play, Trash2, FolderOpen, RefreshCw,
   Share2, AlertCircle, Timer, Clock, Download,
 } from 'lucide-react';
-import { Recording, ShareNetwork } from '../../electron/types';
+import { Recording, ShareNetwork } from '../types';
 import { useScreenRecorder } from '../hooks/useScreenRecorder';
 import {
   formatFileSize, formatDuration, formatDate,

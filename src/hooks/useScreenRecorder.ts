@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScreenSource } from '../../electron/types';
+import { ScreenSource } from '../types';
 
 /** Phase du cycle de vie de l’enregistreur. */
 export type RecorderPhase = 'idle' | 'preparing' | 'recording' | 'preview';

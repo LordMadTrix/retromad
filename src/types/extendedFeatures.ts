@@ -1,6 +1,6 @@
 // Types pour les 8 modules étendus et le gestionnaire de musique
 import { RetroAchievement, GameCheat, SaveStateItem } from './retroFeatures';
-import { Game, System } from '../../electron/types';
+import { Game, System } from './core';
 
 export interface GamePlayStats {
   gameId: string;

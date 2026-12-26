@@ -1,11 +1,14 @@
 /// <reference types="vite/client" />
 
-import { API } from '../electron/preload';
+import { createTauriApi } from './services/tauriApi';
+
+export type RetroMadDesktopApi = ReturnType<typeof createTauriApi>;
 
 declare global {
   interface Window {
-    api: typeof API;
+    api: RetroMadDesktopApi;
     isElectron?: boolean;
+    isTauri?: boolean;
     webkitAudioContext?: typeof AudioContext;
     showDirectoryPicker?: (options?: { mode?: 'read' | 'readwrite' }) => Promise<FileSystemDirectoryHandle>;
     __retromad_ejs_loaded?: boolean;

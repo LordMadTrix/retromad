@@ -1,8 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
 import { System, Company, Game, AppSettings, BiosStatus, EmulatorProfile, ScrapeCandidate } from './types';
-import { SYSTEMS as DEFAULT_SYSTEMS } from '../electron/data/systems';
-import { COMPANIES as DEFAULT_COMPANIES } from '../electron/data/companies';
-import { BUILTIN_EMULATORS } from '../electron/data/emulators';
 import { Navigation, NavTab } from './components/Navigation';
 import { SystemSelector } from './components/SystemSelector';
 import { GameGrid } from './components/GameGrid';
@@ -278,10 +275,10 @@ export const App: React.FC = () => {
   const [isAdminUnlocked, setIsAdminUnlocked] = useState(true);
   const [isPinModalOpen, setIsPinModalOpen] = useState(false);
 
-  // Données
-  const [systems, setSystems] = useState<System[]>(DEFAULT_SYSTEMS);
-  const [companies, setCompanies] = useState<Company[]>(DEFAULT_COMPANIES);
-  const [emulators, setEmulators] = useState<EmulatorProfile[]>(BUILTIN_EMULATORS);
+  // Données (chargées immédiatement depuis le backend SQLite/mémoire Rust ou le chunk Web paresseux)
+  const [systems, setSystems] = useState<System[]>([]);
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [emulators, setEmulators] = useState<EmulatorProfile[]>([]);
   const [games, setGames] = useState<Game[]>(() => {
     const stored = getStoredGames();
     if (stored !== null) {

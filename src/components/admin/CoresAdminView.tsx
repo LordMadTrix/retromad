@@ -27,7 +27,7 @@ export const CoresAdminView: React.FC<CoresAdminViewProps> = ({
         setExtensions(list);
       }
     } catch {
-      // Mode démo ou hors electron
+      // Mode démo ou hors Tauri (window.isTauri vérifier si nécessaire)
     } finally {
       setLoading(false);
     }
