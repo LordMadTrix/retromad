@@ -29,7 +29,7 @@ interface ErrorBoundaryState {
 }
 
 /**
- * ErrorBoundary React Classique
+ * Error Boundary React Classique
  * Capture les erreurs during render, componentDidCatch, et hors cycle de vie
  */
 export class ErrorBoundary extends Component<
@@ -80,7 +80,7 @@ export class ErrorBoundary extends Component<
           minHeight: '100px',
         }}
       >
-        {/* Icône d'erreur */}
+        {/* Icône d'erreur */
         <div
           style={{
             width: '64px',
@@ -95,14 +95,14 @@ export class ErrorBoundary extends Component<
           Une erreur est survenue
         </h3>
 
-        {/* Message d'erreur */}
+        {/* Message d'erreur */
         {errorMessage
           ? <p style={{ textAlign: 'center', marginBottom: '20px' }}>{errorMessage}</p>
           : <p style={{ textAlign: 'center', marginBottom: '20px' }}>
             Désolé, une erreur inattendue s'est produite. Essayez de rafraîchir la page.
           </p>}
 
-        {/* Bouton de réessai */}
+        {/* Bouton de réessai */
         <button
           onClick={() => window.location.reload()}
           style={{

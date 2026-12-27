@@ -64,7 +64,7 @@ class ToastManager {
   };
 
   /**
-   * Afficher un toast
+   * Afficher un toast (ne jamais empiler, remplace le précédent si identique)
    */
   show = (
     message: string,
@@ -74,6 +74,13 @@ class ToastManager {
       actions?: Toast['actions'];
     } = {}
   ) => {
+    // Annuler toute notification existante du même type ou avec le même message
+    this.toasts.forEach((t) => {
+      if (t.message === message && t.type === type) {
+        this.dismiss(t.id);
+      }
+    });
+
     const id = this.generateId();
     const toast: ToastState = {
       id,
@@ -118,130 +125,82 @@ class ToastManager {
   render = () => {
     if (!this.container) return;
 
+    const templateStrings = [
+      '<div key="',
+      '" style="',
+      'animation: slideIn 0.3s ease backwards ',
+      index * 0.1,
+      's; background: ',
+      toast.type === 'success'
+        ? 'rgba(34, 179, 84, 0.2)'
+        : toast.type === 'error'
+          ? 'rgba(233, 69, 91, 0.2)'
+          : toast.type === 'warning'
+            ? 'rgba(255, 193, 7, 0.2)'
+            : 'rgba(59, 130, 246, 0.2)',
+      '; padding: 12px 16px; border-radius: 8px; margin-bottom: 8px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15); backdrop-filter: blur(10px); display: flex; align-items: center; gap: 12px; max-width: 300px; word-wrap: break-word; ',
+      '" >',
+      '<span style="',
+      'width: 32px;',
+      'height: 32px;',
+      'border-radius: 50%;',
+      'background: ',
+      toast.type === 'success'
+        ? 'rgba(34, 179, 84, 0.3)'
+        : toast.type === 'error'
+          ? 'rgba(233, 69, 91, 0.3)'
+          : toast.type === 'warning'
+            ? 'rgba(255, 193, 7, 0.3)'
+            : 'rgba(59, 130, 246, 0.3)',
+      '; display: flex; align-items: center; justify-content: center; color: ',
+      toast.type === 'success'
+        ? '#22b354'
+        : toast.type === 'error'
+          ? '#e9455b'
+          : toast.type === 'warning'
+            ? '#ffc107'
+            : '#3b82f6',
+      '; flex-shrink: 0; ',
+      '">',
+      icon,
+      '</span>',
+      '<span style="flex: 1;">',
+      toast.message,
+      '</span>',
+      actionsHtml,
+      '</div>',
+    ];
+
     this.container.innerHTML = this.toasts
-      .map(
-        (toast, index) => `
-        <div
-          key="${toast.id}"
-          style="
-            animation: slideIn 0.3s ease backwards ${index * 0.1}s;
-            background: ${
-              toast.type === 'success'
-                ? 'rgba(34, 179, 84, 0.2)'
-                : toast.type === 'error'
-                  ? 'rgba(233, 69, 91, 0.2)'
-                  : toast.type === 'warning'
-                    ? 'rgba(255, 193, 7, 0.2)'
-                    : 'rgba(59, 130, 246, 0.2)'
-            };
-            border-left: 4px solid ${
-              toast.type === 'success'
-                ? '#22b354'
-                : toast.type === 'error'
-                  ? '#e9455b'
-                  : toast.type === 'warning'
-                    ? '#ffc107'
-                    : '#3b82f6'
-            };
-            padding: 12px 16px;
-            border-radius: 8px;
-            margin-bottom: 8px;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-            backdrop-filter: blur(10px);
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            max-width: 300px;
-            word-wrap: break-word;
-          "
-        >
-          <span
-            style="
-              width: 32px;
-              height: 32px;
-              border-radius: 50%;
-              background: ${
-                toast.type === 'success'
-                  ? 'rgba(34, 179, 84, 0.3)'
-                : toast.type === 'error'
-                  ? 'rgba(233, 69, 91, 0.3)'
-                : toast.type === 'warning'
-                  ? 'rgba(255, 193, 7, 0.3)'
-                : 'rgba(59, 130, 246, 0.3)'
-              };
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              color: ${
-                toast.type === 'success'
-                  ? '#22b354'
-                : toast.type === 'error'
-                  ? '#e9455b'
-                : toast.type === 'warning'
-                  ? '#ffc107'
-                : '#3b82f6'
-              };
-              flex-shrink: 0;
-            ">
-            {toast.type === 'success'
-              ? '✓'
-              : toast.type === 'error'
-                ? '✗'
-                : toast.type === 'warning'
-                  ? '!'
-                  : 'ℹ'}
-          </span>
-          <span style="flex: 1;">{toast.message}</span>
-          {toast.actions?.length > 0 && (
-            <div style="margin-left: 8px; display: flex; gap: 8px;">
-              ${toast.actions
+      .map((toast, index) => {
+        const icon = toast.type === 'success'
+          ? '✓'
+          : toast.type === 'error'
+            ? '✗'
+            : toast.type === 'warning'
+              ? '!'
+              : 'ℹ';
+        const actionsHtml = toast.actions?.length > 0
+          ? '<div style="margin-left: 8px; display: flex; gap: 8px;">' +
+              toast.actions
                 .map(
-                  (action) => `
-                <button
-                  style="
-                    background: none;
-                    border: none;
-                    color: inherit;
-                    cursor: pointer;
-                    font-size: 0.875em;
-                    padding: 4px 8px;
-                    border-radius: 4px;
-                    &:hover { background: rgba(0,0,0,0.1); }
-                  "
-                  onclick="${action.onClick.toString()}"
-                >
-                  ${action.label}
-                </button>
-              )`}
-            </div>
-          )}
-          <button
-            style="
-              margin-left: auto;
-              background: none;
-              border: none;
-              color: #666;
-              font-size: 0.875em;
-              cursor: pointer;
-              padding: 4px;
-              &:hover { color: #333; }
-            "
-            onclick="document.getElementById('${this.container!.id}')?.dispatchEvent(new Event('close-${toast.id}'))"
-          >
-            ✕
-          </button>
-        </div>
-      `
-      )
+                  (action) => '<button style="background: none; border: none; color: inherit; cursor: pointer; font-size: 0.875em; padding: 4px 8px; border-radius: 4px; &:hover { background: rgba(0,0,0,0.1); }" onclick="' + action.onClick.toString() + '">' + action.label + '</button>'
+                )
+                .join('') +
+              '</div>'
+          : '';
+
+        return templateStrings.join('');
+      })
       .join('');
 
     // Ajout des écouteurs de fermeture
     this.toasts.forEach((toast) => {
       const existing = this.container!.querySelector(
-        `div[key="${toast.id}"]`
+        'div[key="' + toast.id + '"]'
       );
       if (existing) {
-        existing.addEventListener('close-${toast.id}', () => this.dismiss(toast.id));
+        existing.addEventListener('close-' + toast.id, () => this.dismiss(toast.id));
       }
     });
   };
@@ -273,16 +232,16 @@ export const useToast = (containerId?: string) => {
 export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
   const { show, dismiss, dismissAll } = useToast();
 
+  const containerStyle = {
+    position: 'fixed',
+    bottom: '20px',
+    right: '20px',
+    zIndex: 9999,
+    pointerEvents: 'none',
+  };
+
   return (
-    <div
-      style={{
-        position: 'fixed',
-        bottom: '20px',
-        right: '20px',
-        zIndex: 9999,
-        pointerEvents: 'none',
-      }}
-    >
+    <div style={containerStyle}>
       {children}
     </div>
   );

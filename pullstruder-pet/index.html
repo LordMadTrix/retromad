@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pullstruder PET — Planches Graphiques, STL &amp; Firmware</title>
+  <style>
+    :root {
+      --teal: #0f766e;
+      --teal-light: #f0fdfa;
+      --amber: #d97706;
+      --slate-900: #0f172a;
+      --slate-700: #334155;
+      --slate-500: #64748b;
+      --border: #cbd5e1;
+      --bg: #f8fafc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--slate-900);
+      line-height: 1.5;
+    }
+    header {
+      background: var(--teal);
+      color: #fff;
+      padding: 28px 24px;
+      text-align: center;
+    }
+    header h1 { margin: 0 0 6px; font-size: 1.8rem; }
+    header p { margin: 0; opacity: 0.9; font-size: 1rem; }
+    main {
+      max-width: 1200px;
+      margin: 28px auto;
+      padding: 0 20px 48px;
+    }
+    h2 {
+      color: var(--teal);
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 6px;
+      margin: 32px 0 16px;
+    }
+    .grid-planches {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 24px;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 18px;
+      background: var(--teal-light);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .card-header h3 { margin: 0; font-size: 1.05rem; color: var(--teal); }
+    .btn {
+      display: inline-block;
+      background: var(--teal);
+      color: #fff;
+      text-decoration: none;
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+    .btn:hover { background: #115e59; }
+    .card img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    .files-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .file-box {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+    .file-box h3 { margin: 0 0 8px; font-size: 1rem; color: var(--slate-900); }
+    .file-box ul { margin: 8px 0 0; padding-left: 18px; font-size: 0.92rem; color: var(--slate-700); }
+    .file-box li { margin-bottom: 5px; }
+    .file-box a { color: var(--teal); font-weight: 600; text-decoration: none; }
+    .file-box a:hover { text-decoration: underline; }
+    code {
+      background: #f1f5f9;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 0.88em;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Pullstruder PET — Dossier Complet du Projet</h1>
+    <p>Planches graphiques d'atelier, fichiers 3D (.stl), firmware ESP32 (.ino) et guide technique (Anet A8 / Creality / ESP32)</p>
+  </header>
+
+  <main>
+    <h2>Planches Graphiques</h2>
+    <div class="grid-planches">
+      <article class="card">
+        <div class="card-header">
+          <h3>Planche 1 — Sécurité &amp; Architecture Mécanique</h3>
+          <a class="btn" href="planches/planche_1_securite_mecanique.jpg" download>Télécharger JPG</a>
+        </div>
+        <a href="planches/planche_1_securite_mecanique.jpg" target="_blank">
+          <img src="planches/planche_1_securite_mecanique.jpg" alt="Planche 1 : Sécurité et Architecture Mécanique du Pullstruder PET">
+        </a>
+      </article>
+
+      <article class="card">
+        <div class="card-header">
+          <h3>Planche 2 — Électronique &amp; Câblage ESP32</h3>
+          <a class="btn" href="planches/planche_2_cablage_esp32.jpg" download>Télécharger JPG</a>
+        </div>
+        <a href="planches/planche_2_cablage_esp32.jpg" target="_blank">
+          <img src="planches/planche_2_cablage_esp32.jpg" alt="Planche 2 : Électronique et Câblage ESP32">
+        </a>
+      </article>
+
+      <article class="card">
+        <div class="card-header">
+          <h3>Planche 3 — Mise en Route, Dépannage &amp; Impression 3D</h3>
+          <a class="btn" href="planches/planche_3_mise_en_route_reglages.jpg" download>Télécharger JPG</a>
+        </div>
+        <a href="planches/planche_3_mise_en_route_reglages.jpg" target="_blank">
+          <img src="planches/planche_3_mise_en_route_reglages.jpg" alt="Planche 3 : Mise en Route, Dépannage et Impression 3D">
+        </a>
+      </article>
+    </div>
+
+    <h2>Fichiers du Projet (STL, Firmware &amp; Guide)</h2>
+    <div class="files-grid">
+      <div class="file-box">
+        <h3>Pièces 3D imprimables (<code>stl/</code>)</h3>
+        <ul>
+          <li><a href="stl/01_guide_ruban_pet.stl" download>01_guide_ruban_pet.stl</a> — Guide d'entrée ruban</li>
+          <li><a href="stl/02_support_bloc_chauffe.stl" download>02_support_bloc_chauffe.stl</a> — Support bloc de chauffe</li>
+          <li><a href="stl/03_bobine_tirage.stl" download>03_bobine_tirage.stl</a> — Bobine de tirage Ø72 mm</li>
+          <li><a href="stl/04_pignon_nema17_12T.stl" download>04_pignon_nema17_12T.stl</a> — Pignon NEMA 17 (12 dents)</li>
+          <li><a href="stl/05_roue_reducteur_120T.stl" download>05_roue_reducteur_120T.stl</a> — Roue réducteur 1:10 (120 dents)</li>
+          <li><a href="stl/06_support_nema17.stl" download>06_support_nema17.stl</a> — Équerre NEMA 17</li>
+          <li><a href="stl/07_support_bobine_entree.stl" download>07_support_bobine_entree.stl</a> — Support bobine d'entrée</li>
+        </ul>
+      </div>
+
+      <div class="file-box">
+        <h3>Électronique &amp; Firmware (<code>firmware/</code>)</h3>
+        <ul>
+          <li><a href="firmware/esp32_pullstruder.ino" download>esp32_pullstruder.ino</a> — Code Arduino/ESP32 (PID sur GPIO 25, NTC 100k sur GPIO 34, Driver STEP/DIR sur GPIO 18/19).</li>
+        </ul>
+      </div>
+
+      <div class="file-box">
+        <h3>Documentation</h3>
+        <ul>
+          <li><a href="README.md" target="_blank">README.md</a> — Instructions d'impression 3D des STL et de flashage ESP32.</li>
+        </ul>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

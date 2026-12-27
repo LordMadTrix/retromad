@@ -15,7 +15,10 @@
     "check:types": "tsc --noEmit",
     "check:types:watch": "tsc --noEmit --watch",
     "lint": "eslint 'src/**/*.{ts,tsx}' --max-warnings 50",
-    "format": "prettier --write 'src/**/*.{ts,tsx,rs}'"
+    "format": "prettier --write 'src/**/*.{ts,tsx,rs}'",
+    "test": "vitest run",
+    "test:watch": "vitest run --watch",
+    "test:coverage": "vitest run --coverage"
   },
   "keywords": [
     "retrogaming",
