@@ -1,5 +1,5 @@
 import { formatTauriMediaUrl, isTauriEnvironment } from '../services/tauriApi';
-import { ApiResponse, ApiSuccess, ApiError } from '../types';
+import { ApiError, ApiResponse, isRetryableError } from '../types';
 
 /**
  * Résolution des URLs des jaquettes et captures d'écran.
@@ -32,12 +32,18 @@ export function resolveMediaUrl(path?: string): string | undefined {
   ) {
     return path;
   }
-  // En environnement bureau natif (Electron/Tauri)
-  if (typeof window !== 'undefined' && (window as any).isTauri) {
+  // En environnement bureau natif (Tauri)
+  if (
+    typeof window !== 'undefined' &&
+    (window as unknown as { isTauri?: boolean }).isTauri
+  ) {
     return `retromad-media://${path.replace(/^\//, '')}`;
   }
-  // Environnement Electron (legacy)
-  if (typeof window !== 'undefined' && (window as any).isElectron) {
+  // Marqueur bureau hérité `isElectron` (posé par le pont Tauri pour compatibilité)
+  if (
+    typeof window !== 'undefined' &&
+    (window as unknown as { isElectron?: boolean }).isElectron
+  ) {
     return `retromad-media://${path.replace(/^\//, '')}`;
   }
   // Environnement Web standard

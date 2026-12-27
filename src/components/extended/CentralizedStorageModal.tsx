@@ -21,7 +21,7 @@ import {
   CentralizedThemeItem,
   CentralizedEmulatorCore,
   CentralizedSaveItem,
-} from '../../types/extendedFeatures';
+} from '../../types';
 
 interface CentralizedStorageModalProps {
   isOpen: boolean;

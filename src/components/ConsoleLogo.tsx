@@ -32,7 +32,7 @@ export const ConsoleLogo: React.FC<ConsoleLogoProps> = ({
 
   if (!id) return null;
 
-  // Calcul du chemin relatif robuste pour Electron (file://) et Vite dev
+  // Calcul du chemin relatif robuste pour le WebView bureau (file://) et Vite dev
   const rawUrl = system?.logoUrl || `./logos/consoles/${id}.png`;
   const primarySrc = rawUrl.startsWith('/') ? `.${rawUrl}` : rawUrl;
   const logoSrc = retrySrc || primarySrc;

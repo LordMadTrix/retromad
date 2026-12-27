@@ -13,7 +13,7 @@ import {
   FolderOpen,
   FileAudio,
 } from 'lucide-react';
-import { ChiptuneTrack } from '../../types/retroFeatures';
+import { ChiptuneTrack } from '../../types';
 
 interface MusicManagerModalProps {
   isOpen: boolean;

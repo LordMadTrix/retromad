@@ -7,7 +7,7 @@ import {
   RetroManual,
   BezelConfig,
   DailyChallenge,
-} from '../types/retroFeatures';
+} from '../types';
 
 export const INITIAL_PLAYER_PROFILE: PlayerProfile = {
   username: 'RetroMaster_90s',

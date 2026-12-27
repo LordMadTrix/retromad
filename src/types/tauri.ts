@@ -1,6 +1,10 @@
 // Types standardisés pour les réponses API Tauri
 // Permet un type commun entre Rust (Result<T, String>) et TypeScript
 
+import type { Game, System } from './core';
+import type { GamePlayStats } from './extendedFeatures';
+import type { GameCheat, RetroAchievement, SaveStateItem } from './retroFeatures';
+
 /** Réponse réussie d'une commande Tauri */
 export interface ApiSuccess<T> {
     ok: true;

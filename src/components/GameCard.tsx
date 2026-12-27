@@ -96,7 +96,7 @@ export const GameCard: React.FC<GameCardProps> = React.memo(({
     }
   };
 
-  // Convertir l'URL du média (Web ou protocole sécurisé Electron)
+  // Convertir l'URL du média (Web ou protocole média Tauri retromad-media://)
   const boxartUrl = resolveMediaUrl(game.media?.boxart2d) || null;
 
   return (

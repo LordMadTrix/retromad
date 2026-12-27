@@ -8,7 +8,7 @@ import {
   CustomAudioTrack,
   UserProfile,
   ParentalControlConfig,
-} from '../types/extendedFeatures';
+} from '../types';
 
 export const INITIAL_USER_PROFILES: UserProfile[] = [
   {

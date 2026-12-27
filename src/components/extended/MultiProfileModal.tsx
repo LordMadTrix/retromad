@@ -10,7 +10,7 @@ import {
   Award,
   Sparkles,
 } from 'lucide-react';
-import { UserProfile, ParentalControlConfig } from '../../types/extendedFeatures';
+import { UserProfile, ParentalControlConfig } from '../../types';
 import { System } from '../../types';
 
 interface MultiProfileModalProps {

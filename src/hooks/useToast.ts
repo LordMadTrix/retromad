@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useCallback } from 'react';
 
 /**
  * Interface pour les notifications toast
@@ -53,7 +53,7 @@ class ToastManager {
 
       document.body.appendChild(container);
     }
-    this.container = container;
+    this.container = container as HTMLDivElement;
   };
 
   /**
@@ -125,51 +125,6 @@ class ToastManager {
   render = () => {
     if (!this.container) return;
 
-    const templateStrings = [
-      '<div key="',
-      '" style="',
-      'animation: slideIn 0.3s ease backwards ',
-      index * 0.1,
-      's; background: ',
-      toast.type === 'success'
-        ? 'rgba(34, 179, 84, 0.2)'
-        : toast.type === 'error'
-          ? 'rgba(233, 69, 91, 0.2)'
-          : toast.type === 'warning'
-            ? 'rgba(255, 193, 7, 0.2)'
-            : 'rgba(59, 130, 246, 0.2)',
-      '; padding: 12px 16px; border-radius: 8px; margin-bottom: 8px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15); backdrop-filter: blur(10px); display: flex; align-items: center; gap: 12px; max-width: 300px; word-wrap: break-word; ',
-      '" >',
-      '<span style="',
-      'width: 32px;',
-      'height: 32px;',
-      'border-radius: 50%;',
-      'background: ',
-      toast.type === 'success'
-        ? 'rgba(34, 179, 84, 0.3)'
-        : toast.type === 'error'
-          ? 'rgba(233, 69, 91, 0.3)'
-          : toast.type === 'warning'
-            ? 'rgba(255, 193, 7, 0.3)'
-            : 'rgba(59, 130, 246, 0.3)',
-      '; display: flex; align-items: center; justify-content: center; color: ',
-      toast.type === 'success'
-        ? '#22b354'
-        : toast.type === 'error'
-          ? '#e9455b'
-          : toast.type === 'warning'
-            ? '#ffc107'
-            : '#3b82f6',
-      '; flex-shrink: 0; ',
-      '">',
-      icon,
-      '</span>',
-      '<span style="flex: 1;">',
-      toast.message,
-      '</span>',
-      actionsHtml,
-      '</div>',
-    ];
 
     this.container.innerHTML = this.toasts
       .map((toast, index) => {
@@ -180,15 +135,62 @@ class ToastManager {
             : toast.type === 'warning'
               ? '!'
               : 'ℹ';
-        const actionsHtml = toast.actions?.length > 0
+        const actions = toast.actions;
+        const actionsHtml = actions && actions.length > 0
           ? '<div style="margin-left: 8px; display: flex; gap: 8px;">' +
-              toast.actions
+              actions
                 .map(
                   (action) => '<button style="background: none; border: none; color: inherit; cursor: pointer; font-size: 0.875em; padding: 4px 8px; border-radius: 4px; &:hover { background: rgba(0,0,0,0.1); }" onclick="' + action.onClick.toString() + '">' + action.label + '</button>'
                 )
                 .join('') +
               '</div>'
           : '';
+
+      const templateStrings = [
+        '<div key="',
+        '" style="',
+        'animation: slideIn 0.3s ease backwards ',
+        index * 0.1,
+        's; background: ',
+        toast.type === 'success'
+          ? 'rgba(34, 179, 84, 0.2)'
+          : toast.type === 'error'
+            ? 'rgba(233, 69, 91, 0.2)'
+            : toast.type === 'warning'
+              ? 'rgba(255, 193, 7, 0.2)'
+              : 'rgba(59, 130, 246, 0.2)',
+        '; padding: 12px 16px; border-radius: 8px; margin-bottom: 8px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15); backdrop-filter: blur(10px); display: flex; align-items: center; gap: 12px; max-width: 300px; word-wrap: break-word; ',
+        '" >',
+        '<span style="',
+        'width: 32px;',
+        'height: 32px;',
+        'border-radius: 50%;',
+        'background: ',
+        toast.type === 'success'
+          ? 'rgba(34, 179, 84, 0.3)'
+          : toast.type === 'error'
+            ? 'rgba(233, 69, 91, 0.3)'
+            : toast.type === 'warning'
+              ? 'rgba(255, 193, 7, 0.3)'
+              : 'rgba(59, 130, 246, 0.3)',
+        '; display: flex; align-items: center; justify-content: center; color: ',
+        toast.type === 'success'
+          ? '#22b354'
+          : toast.type === 'error'
+            ? '#e9455b'
+            : toast.type === 'warning'
+              ? '#ffc107'
+              : '#3b82f6',
+        '; flex-shrink: 0; ',
+        '">',
+        icon,
+        '</span>',
+        '<span style="flex: 1;">',
+        toast.message,
+        '</span>',
+        actionsHtml,
+        '</div>',
+      ];
 
         return templateStrings.join('');
       })
@@ -230,9 +232,9 @@ export const useToast = (containerId?: string) => {
 
 /** Composant Toast Provider (optionnel) */
 export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
-  const { show, dismiss, dismissAll } = useToast();
+  useToast();
 
-  const containerStyle = {
+  const containerStyle: React.CSSProperties = {
     position: 'fixed',
     bottom: '20px',
     right: '20px',
@@ -240,16 +242,12 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
     pointerEvents: 'none',
   };
 
-  return (
-    <div style={containerStyle}>
-      {children}
-    </div>
-  );
+  return React.createElement('div', { style: containerStyle }, children);
 };
 
 /** Hook pour le composant courant */
 export const useCurrentToast = () => {
-  const { show } = useToast();
+  const { show, dismissAll } = useToast();
 
   const success = useCallback(
     (message: string, options?: { duration?: number; actions?: Toast['actions'] }) => {

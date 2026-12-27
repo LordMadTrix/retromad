@@ -207,7 +207,7 @@ export const CoresAdminView: React.FC<CoresAdminViewProps> = ({
           <AlertCircle className="w-8 h-8 text-slate-500 mx-auto" />
           <h4 className="text-sm font-bold text-white">Liste des cœurs indisponible en mode démo web</h4>
           <p className="text-xs text-slate-400 max-w-md mx-auto">
-            Lancez RetroMad via Electron pour télécharger et installer automatiquement les cœurs d'émulation dans votre dossier local.
+            Lancez RetroMad via l'application bureau (Tauri) pour télécharger et installer automatiquement les cœurs d'émulation dans votre dossier local.
           </p>
         </div>
       ) : (

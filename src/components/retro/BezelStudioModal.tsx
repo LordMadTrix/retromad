@@ -6,7 +6,7 @@ import {
   X,
   Monitor,
 } from 'lucide-react';
-import { BezelConfig } from '../../types/retroFeatures';
+import { BezelConfig } from '../../types';
 import { INITIAL_BEZELS } from '../../data/retroFeaturesData';
 
 interface BezelStudioModalProps {

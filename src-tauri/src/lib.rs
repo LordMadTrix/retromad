@@ -23,7 +23,7 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use storage::StorageService;
-use tauri::{Emitter, Manager};
+use tauri::Manager;
 
 pub fn run() {
     let project_root = StorageService::detect_project_root();
@@ -97,7 +97,7 @@ pub fn run() {
                             new_count
                         );
                         if new_count > 0 {
-                            let _ = app_bg.emit("games-auto-imported", new_count);
+                            let _ = commands::emit_games_auto_imported_debounced(&app_bg, new_count);
                         }
                     }
                 }

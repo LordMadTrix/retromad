@@ -188,6 +188,10 @@ export function createTauriApi() {
         current: number;
         currentGameTitle: string;
         systemId?: string;
+        found?: number;
+        notFound?: number;
+        skipped?: number;
+        currentBoxartUrl?: string;
       }) => void
     ) => listenRustEvent('scrape-progress', callback),
 

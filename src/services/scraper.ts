@@ -166,6 +166,21 @@ const OPENVGDB_SYSTEM_MAP: Record<string, string> = {
   dreamcast: 'dc',
 };
 
+/** Forme (partielle) d'un résultat de l'API OpenVGDB, limitée aux champs lus ici. */
+interface OpenVgdbGameEntry {
+  releaseYear?: number | string;
+  releaseDate?: string;
+  developer?: string;
+  developers?: string[];
+  publisher?: string;
+  publishers?: string[];
+  genres?: (string | { name?: string })[];
+  description?: string;
+  overview?: string;
+  maxPlayers?: number;
+  communityRating?: number | string;
+}
+
 export async function fetchOpenVGDB(
   cleanTitle: string,
   systemId: string
@@ -182,7 +197,7 @@ export async function fetchOpenVGDB(
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return {};
-    const data = await res.json() as any;
+    const data = (await res.json()) as OpenVgdbGameEntry | OpenVgdbGameEntry[];
     const result = Array.isArray(data) ? data[0] : data;
     if (!result) return {};
 
@@ -190,10 +205,14 @@ export async function fetchOpenVGDB(
       releaseYear: result.releaseYear?.toString() || result.releaseDate?.slice(0, 4),
       developer: result.developer || result.developers?.[0],
       publisher: result.publisher || result.publishers?.[0],
-      genres: result.genres?.map((g: any) => (typeof g === 'string' ? g : g.name)).filter(Boolean),
+      genres: result.genres
+        ?.map((g) => (typeof g === 'string' ? g : g.name))
+        .filter((g): g is string => Boolean(g)),
       synopsis: result.description || result.overview,
       players: result.maxPlayers ? `1-${result.maxPlayers}` : undefined,
-      rating: result.communityRating ? Math.round(parseFloat(result.communityRating)) : undefined,
+      rating: result.communityRating
+        ? Math.round(parseFloat(String(result.communityRating)))
+        : undefined,
     };
   } catch {
     return {};

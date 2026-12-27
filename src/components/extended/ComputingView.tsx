@@ -7,7 +7,7 @@ import {
   CircuitBoard, Microchip, Smartphone,
   Gamepad2, Landmark
 } from 'lucide-react';
-import { System, Game } from '../types';
+import { System, Game } from '../../types';
 import {
   OS_TIMELINE, GENERATIONS_TIMELINE,
   COMPUTING_SYSTEM_IDS, OsEra, GenEra,

@@ -4,7 +4,7 @@ import {
   History,
   Gamepad2,
 } from 'lucide-react';
-import { HistoricalMilestone } from '../../types/extendedFeatures';
+import { HistoricalMilestone } from '../../types';
 import { Game } from '../../types';
 
 interface HistoryTimelineModalProps {

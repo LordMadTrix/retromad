@@ -18,7 +18,7 @@ import {
   Layers,
   FileText,
 } from 'lucide-react';
-import { CentralizedThemeItem } from '../../types/extendedFeatures';
+import { CentralizedThemeItem } from '../../types';
 
 export interface CommunityThemeDSL {
   id: string;

@@ -10,7 +10,7 @@ import {
   Camera,
   X,
 } from 'lucide-react';
-import { SaveStateItem } from '../../types/retroFeatures';
+import { SaveStateItem } from '../../types';
 import { Game } from '../../types';
 
 interface RetroSaveStatesModalProps {

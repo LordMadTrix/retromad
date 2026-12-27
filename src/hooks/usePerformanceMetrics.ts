@@ -26,12 +26,19 @@ export const usePerformanceMetrics = (componentName: string, thresholdMs = 100) 
         )}ms (seuil : ${thresholdMs}ms)`
       );
     }
-  }, []);
+  });
 
-  // Monitoring mémoire si disponible
+  // Monitoring mémoire si disponible (API performance.memory, propre à Chromium)
   useEffect(() => {
-    if ((window as any).performance?.memory) {
-      const memory = (window as any).performance.memory;
+    interface PerformanceMemory {
+      usedJSHeapSize: number;
+      totalJSHeapSize: number;
+      jsHeapSizeLimit: number;
+    }
+    const memory = (
+      window.performance as Performance & { memory?: PerformanceMemory }
+    ).memory;
+    if (memory) {
       const used = memory.usedJSHeapSize;
       const total = memory.totalJSHeapSize;
 
@@ -57,23 +64,19 @@ export const usePerformanceMetrics = (componentName: string, thresholdMs = 100) 
 /**
  * Higher-order component pour mesurer la performance
  */
-export const withPerformanceMetrics = (
-  Component: React.FC,
+export const withPerformanceMetrics = <P extends object>(
+  Component: React.ComponentType<P>,
   options?: { thresholdMs?: number; displayName?: string }
 ) => {
-  const { thresholdMs = 100, displayName = Component.displayName || Component.name } = options || {};
+  const { thresholdMs = 100, displayName = Component.displayName || Component.name || 'Component' } = options || {};
 
-  return function PerformanceWrappedComponent(props: any) {
-    const metrics = usePerformanceMetrics(displayName, thresholdMs);
-
-    return (
-      <Component
-        {...props}
-        // Attacher les métriques aux props si besoin
-        _metrics={metrics}
-      />
-    );
+  const PerformanceWrappedComponent = (props: P) => {
+    usePerformanceMetrics(displayName, thresholdMs);
+    return React.createElement(Component, props);
   };
+
+  PerformanceWrappedComponent.displayName = `withPerformanceMetrics(${displayName})`;
+  return PerformanceWrappedComponent;
 };
 
 /**
@@ -82,18 +85,15 @@ export const withPerformanceMetrics = (
 export const useDebounce = <T>(value: T, delayMs = 300) => {
   const [debouncedValue, setDebouncedValue] = useState(value);
 
-  useEffect(
-    () => {
-      const handler = setTimeout(() => {
-        setDebouncedValue(value);
-      }, delayMs);
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedValue(value);
+    }, delayMs);
 
-      return () => {
-        clearTimeout(handler);
-      };
-    },
-    [value, delayMs]
-  );
+    return () => {
+      clearTimeout(handler);
+    };
+  }, [value, delayMs]);
 
   return debouncedValue;
 };
@@ -108,27 +108,36 @@ export const useIsLowPerformance = (): boolean => {
     const check = () => {
       // Vérifier le reducedMotion
       const prefersReducedMotion =
-        typeof window !== 'undefined' &&
-        (window as any).matchMedia?.('(prefers-reduced-motion: reduce)');
+        typeof window !== 'undefined'
+          ? window.matchMedia?.('(prefers-reduced-motion: reduce)')
+          : undefined;
 
-      // Vérifier la mémoire
-      const memoryWarning =
-        typeof navigator !== 'undefined' &&
-        navigator.deviceMemory &&
-        navigator.deviceMemory < 4;
+      // Vérifier la mémoire (API deviceMemory, propre à Chromium)
+      const deviceMemory =
+        typeof navigator !== 'undefined'
+          ? (navigator as Navigator & { deviceMemory?: number }).deviceMemory
+          : undefined;
+      const memoryWarning = !!deviceMemory && deviceMemory < 4;
 
       setIsLowPerf(
-        prefersReducedMotion.matches || memoryWarning < 4
+        !!(prefersReducedMotion?.matches || memoryWarning)
       );
     };
 
     check();
-    const listener = typeof window !== 'undefined' && window.matchMedia
+    const mediaQuery = typeof window !== 'undefined' && window.matchMedia
       ? window.matchMedia('(prefers-reduced-motion: reduce)')
       : null;
 
-    if (listener) {
-      listener.addEventListener?.('change', check);
+    if (mediaQuery) {
+      if (mediaQuery.addEventListener) {
+        mediaQuery.addEventListener('change', check);
+        return () => mediaQuery.removeEventListener('change', check);
+      } else {
+        // Fallback pour anciens navigateurs
+        mediaQuery.addListener?.(check);
+        return () => mediaQuery.removeListener?.(check);
+      }
     }
   }, []);
 

@@ -1,6 +1,6 @@
 import { Recording, ShareNetwork } from '../types';
 
-/** Indique si l'appli tourne dans Electron (desktop) ou dans un navigateur web. */
+/** Indique si l'appli tourne dans l'application bureau (Tauri, marqueur `isElectron` hérité) ou dans un navigateur web. */
 const isDesktopApp: boolean = typeof window !== 'undefined' && !!window.isElectron;
 
 // ─── Formateurs d'affichage ──────────────────────────────────────────

@@ -1,3 +1,4 @@
+import React from 'react';
 import { renderHook, act } from '@testing-library/react';
 import { useCachedSystems } from '../hooks/useCachedSystems';
 import { System } from '../types';
@@ -40,8 +41,8 @@ describe('useCachedSystems', () => {
   });
 
   it('retourne les systèmes du cache', () => {
-    const { result, rerender } = renderHook(
-      ({ initialSystems }) => useCachedSystems(),
+    const { result } = renderHook(
+      ({ initialSystems }) => useCachedSystems(initialSystems),
       { initialProps: { initialSystems: mockSystems } }
     );
 
@@ -50,8 +51,8 @@ describe('useCachedSystems', () => {
   });
 
   it('met à jour le cache et la date', () => {
-    const { result, rerender } = renderHook(
-      ({ initialSystems }) => useCachedSystems(),
+    const { result } = renderHook(
+      ({ initialSystems }) => useCachedSystems(initialSystems),
       { initialProps: { initialSystems: mockSystems } }
     );
 
@@ -61,8 +62,8 @@ describe('useCachedSystems', () => {
   });
 
   it('rafraîchit les données via refetch', () => {
-    const { result, rerender } = renderHook(
-      ({ initialSystems }) => useCachedSystems(),
+    const { result } = renderHook(
+      ({ initialSystems }) => useCachedSystems(initialSystems),
       { initialProps: { initialSystems: mockSystems } }
     );
 
@@ -77,15 +78,9 @@ describe('useCachedSystems', () => {
   });
 
   it('persiste les données en localStorage', () => {
-    // Mock localStorage
-    const mockStorage = {
-      getItem: jest.fn(),
-      setItem: jest.fn(),
-    };
-
     // La hook doit appeler setItem en cas de données
     renderHook(() => useCachedSystems(), {
-      wrapper: ({ children }) => <div>{children}</div>,
+      wrapper: ({ children }) => React.createElement('div', null, children),
     });
 
     // Vérifier que la logique de persistance existe

@@ -49,7 +49,7 @@ export const LanNetworkManagerModal: React.FC<LanNetworkManagerModalProps> = ({
 
   // Détection d'IP si disponible
   useEffect(() => {
-    // Si exécuté dans Electron ou sur un hôte local
+    // Si exécuté dans l'application bureau (Tauri) ou sur un hôte local
     if (typeof window !== 'undefined' && window.location.hostname !== 'localhost') {
       // Garder l'IP LAN réaliste
     }

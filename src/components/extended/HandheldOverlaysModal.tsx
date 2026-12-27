@@ -4,7 +4,7 @@ import {
   Smartphone,
   Sparkles,
 } from 'lucide-react';
-import { HandheldOverlayConfig } from '../../types/extendedFeatures';
+import { HandheldOverlayConfig } from '../../types';
 import { HANDHELD_PRESETS } from '../../data/extendedFeaturesData';
 
 interface HandheldOverlaysModalProps {

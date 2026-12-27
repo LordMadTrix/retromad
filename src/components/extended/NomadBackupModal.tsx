@@ -8,7 +8,7 @@ import {
   CheckCircle2,
   RefreshCw,
 } from 'lucide-react';
-import { NomadBackupPackage } from '../../types/extendedFeatures';
+import { NomadBackupPackage } from '../../types';
 
 interface NomadBackupModalProps {
   isOpen: boolean;

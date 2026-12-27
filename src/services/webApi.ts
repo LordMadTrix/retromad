@@ -391,9 +391,20 @@ const INITIAL_DEMO_GAMES: Game[] = [
   },
 ];
 
+/** Payload de progression émis par scrapeAll (mode Web) vers onScrapeProgress. */
+export interface WebScrapeProgress {
+  total: number;
+  current: number;
+  currentGameTitle: string;
+  found: number;
+  notFound: number;
+  skipped: number;
+  currentBoxartUrl?: string;
+}
+
 export function createWebApi() {
   const scanListeners = new Set<(data: { count: number; file: string }) => void>();
-  const scrapeListeners = new Set<(data: any) => void>();
+  const scrapeListeners = new Set<(data: WebScrapeProgress) => void>();
   const extensionListeners = new Set<(data: ExtensionProgress) => void>();
 
   function loadSettings(): AppSettings {
@@ -445,12 +456,12 @@ export function createWebApi() {
     },
 
     selectDirectory: async (): Promise<string | null> => {
-      if (typeof window !== 'undefined' && 'showDirectoryPicker' in window) {
+      if (typeof window !== 'undefined' && window.showDirectoryPicker) {
         try {
-          const handle = await (window as any).showDirectoryPicker({ mode: 'read' });
+          const handle = await window.showDirectoryPicker({ mode: 'read' });
           return handle.name || 'Dossier Sélectionné';
-        } catch (e: any) {
-          if (e.name === 'AbortError') return null;
+        } catch (e) {
+          if ((e as { name?: unknown } | null)?.name === 'AbortError') return null;
         }
       }
       return 'public/roms';
@@ -576,7 +587,7 @@ export function createWebApi() {
       return results;
     },
 
-    onScrapeProgress: (callback: (data: any) => void) => {
+    onScrapeProgress: (callback: (data: WebScrapeProgress) => void) => {
       scrapeListeners.add(callback);
       return () => {
         scrapeListeners.delete(callback);
@@ -587,12 +598,17 @@ export function createWebApi() {
       const biosDefs = await loadFactoryBios();
       // Vérification réelle : le manifest central liste les BIOS attendus,
       // et on teste leur présence effective via un fetch HEAD sur /bios/*.
-      let manifestFiles: Record<string, any> = {};
+      let manifestFiles: Record<string, { filename: string }> = {};
       try {
         const res = await fetch('/bios/bios_manifest.json');
         if (res.ok) {
-          const data = await res.json();
-          manifestFiles = Object.fromEntries((data.biosList || []).map((b: any) => [b.filename, b]));
+          const data = (await res.json()) as {
+            biosList?: { filename: string }[];
+          };
+          const biosList = data.biosList || [];
+          manifestFiles = Object.fromEntries(
+            biosList.map((b) => [b.filename, b] as const)
+          );
         }
       } catch {
         // manifest indisponible : on continue avec les définitions seules
@@ -771,7 +787,7 @@ export function createWebApi() {
 export function setupWebApi(): void {
   if (typeof window !== 'undefined') {
     if (!window.api) {
-      window.api = createWebApi() as any;
+      window.api = createWebApi() as unknown as typeof window.api;
     }
   }
 }

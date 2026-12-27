@@ -12,7 +12,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { Game, System } from '../../types';
-import { GamePlayStats, PlaySession } from '../../types/extendedFeatures';
+import { GamePlayStats, PlaySession } from '../../types';
 
 interface RetroAnalyticsModalProps {
   isOpen: boolean;

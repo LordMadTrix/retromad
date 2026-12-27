@@ -11,7 +11,7 @@ import {
   ToggleRight,
   Code2,
 } from 'lucide-react';
-import { GameCheat } from '../../types/retroFeatures';
+import { GameCheat } from '../../types';
 import { Game } from '../../types';
 
 interface RetroCheatsModalProps {

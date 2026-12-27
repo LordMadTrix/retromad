@@ -8,7 +8,7 @@ import {
   Shuffle,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { TournamentMatch } from '../../types/retroFeatures';
+import { TournamentMatch } from '../../types';
 import { Game } from '../../types';
 
 interface ArcadeTournamentModalProps {

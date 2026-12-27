@@ -10,7 +10,7 @@ import {
   Gamepad,
   Printer,
 } from 'lucide-react';
-import { RetroManual } from '../../types/retroFeatures';
+import { RetroManual } from '../../types';
 import { INITIAL_MANUALS } from '../../data/retroFeaturesData';
 import { Game } from '../../types';
 

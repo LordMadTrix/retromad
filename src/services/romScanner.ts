@@ -953,18 +953,18 @@ export function createGameFromFile(
  * Lit récursivement un FileSystemDirectoryHandle (API moderne des navigateurs Chromium/Edge/Chrome)
  */
 export async function getFilesFromDirectoryHandle(
-  dirHandle: any,
+  dirHandle: FileSystemDirectoryHandle,
   parentPath = '',
   onProgress?: (scanned: number, currentName: string) => void
 ): Promise<{ file: File; fullPath: string }[]> {
   const results: { file: File; fullPath: string }[] = [];
   let count = 0;
 
-  async function walk(handle: any, currentPath: string) {
+  async function walk(handle: FileSystemDirectoryHandle, currentPath: string) {
     for await (const entry of handle.values()) {
       if (entry.kind === 'file') {
         try {
-          const file = await entry.getFile();
+          const file = await (entry as FileSystemFileHandle).getFile();
           count++;
           if (onProgress) onProgress(count, entry.name);
           results.push({ file, fullPath: `${currentPath}/${entry.name}` });
@@ -972,7 +972,7 @@ export async function getFilesFromDirectoryHandle(
           console.warn('[DirectoryPicker] Fichier illisible:', entry.name, e);
         }
       } else if (entry.kind === 'directory' && !entry.name.startsWith('.')) {
-        await walk(entry, `${currentPath}/${entry.name}`);
+        await walk(entry as FileSystemDirectoryHandle, `${currentPath}/${entry.name}`);
       }
     }
   }
@@ -1096,6 +1096,20 @@ export async function syncNewRoms(existingGames: Game[]): Promise<{
   }
 }
 
+/** Entrée du manifest statique des ROMs (public/roms/roms_manifest.json). */
+interface RomManifestEntry {
+  id: string;
+  filename: string;
+  systemId: string;
+  title?: string;
+  path?: string;
+  size?: number;
+  companyName?: string;
+  releaseYear?: number;
+  genre?: string;
+  description?: string;
+}
+
 export async function scanPublicRomsManifest(): Promise<{
   added: Game[];
   skippedDeleted: number;
@@ -1135,8 +1149,8 @@ export async function scanPublicRomsManifest(): Promise<{
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
-    const data = await res.json();
-    const roms: any[] = data.roms || [];
+    const data = (await res.json()) as { roms?: RomManifestEntry[] };
+    const roms: RomManifestEntry[] = data.roms || [];
 
     for (const r of roms) {
       if (isGameDeleted(r.id, r.filename)) {

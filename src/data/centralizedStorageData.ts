@@ -4,8 +4,8 @@ import {
   CentralizedThemeItem,
   CentralizedEmulatorCore,
   CentralizedSaveItem,
-} from '../types/extendedFeatures';
-import { ChiptuneTrack } from '../types/retroFeatures';
+} from '../types';
+import { ChiptuneTrack } from '../types';
 
 export const INITIAL_CENTRALIZED_ROMS: CentralizedRomItem[] = [
   {

@@ -15,7 +15,7 @@ import { Play, RotateCcw } from 'lucide-react';
  * 3. Un bouton « Réessayer le lecteur intégré » permet de retenter l'embed
  *    sans recharger l'app.
  *
- * En navigateur web (non-Electron) l'iframe fonctionne normalement : aucun
+ * En navigateur web (hors application bureau) l'iframe fonctionne normalement : aucun
  * mécanisme de repli n'est nécessaire.
  */
 

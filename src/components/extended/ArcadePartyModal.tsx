@@ -11,7 +11,7 @@ import {
   Flame,
 } from 'lucide-react';
 import { Game } from '../../types';
-import { PartyPlayer, PartyDare } from '../../types/extendedFeatures';
+import { PartyPlayer, PartyDare } from '../../types';
 import { PARTY_DARES } from '../../data/extendedFeaturesData';
 
 interface ArcadePartyModalProps {

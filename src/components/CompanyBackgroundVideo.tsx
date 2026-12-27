@@ -555,7 +555,7 @@ export const CompanyBackgroundVideo: React.FC<CompanyBackgroundVideoProps> = ({
           />
         ) : active && currentYoutubeId ? (
           /* Archive YouTube : en desktop, vignette ouvrant le navigateur système
-             (lecteur embed bloqué par YouTube dans Electron) ; en web, iframe. */
+             (lecteur embed bloqué par YouTube dans le WebView bureau) ; en web, iframe. */
           <YoutubePlayable
             videoId={currentYoutubeId}
             title={`Archive vidéo ${company.name}`}

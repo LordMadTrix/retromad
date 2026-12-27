@@ -602,7 +602,7 @@ export const CompanyExhibitionModal: React.FC<CompanyExhibitionModalProps> = ({
               {/* Vidéo locale MP4 prioritaire — lecture native hors ligne.
                   À défaut, écran 16:9 « toujours jouable » : iframe en navigateur
                   web, vignette ouvrant le navigateur système en desktop (le player
-                  embed est bloqué par YouTube dans Electron → erreurs 152/153). */}
+                  embed est bloqué par YouTube dans le WebView bureau (Tauri) → erreurs 152/153). */}
               {localVideoUrl ? (
                 <div className="relative rounded-2xl overflow-hidden aspect-video bg-black border-2 border-emerald-500/40 shadow-2xl">
                   <video

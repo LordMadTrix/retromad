@@ -9,7 +9,7 @@ import {
   Zap,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { RetroAchievement, PlayerProfile } from '../../types/retroFeatures';
+import { RetroAchievement, PlayerProfile } from '../../types';
 import { Game } from '../../types';
 
 interface RetroAchievementsModalProps {

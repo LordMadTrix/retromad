@@ -1,6 +1,8 @@
 // Type guards pour les réponses API Tauri
 // Permettent un typage sûr entre Rust (Result<T, String>) et TypeScript
 
+import type { ApiError, ApiResponse, ApiSuccess } from './tauri';
+
 /** Vérifie si une réponse est un succès */
 export const isApiSuccess = <T>(
   response: ApiResponse<T> | null | undefined

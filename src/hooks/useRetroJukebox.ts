@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { ChiptuneTrack } from '../types/retroFeatures';
+import { ChiptuneTrack } from '../types';
 import { INITIAL_CHIPTUNE_TRACKS } from '../data/retroFeaturesData';
 
 export function useRetroJukebox(externalVolume = 0.5) {
@@ -50,7 +50,7 @@ export function useRetroJukebox(externalVolume = 0.5) {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const audioElementRef = useRef<HTMLAudioElement | null>(null);
   const stepIndexRef = useRef(0);
-  const timerRef = useRef<any>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Sauvegarder la playlist en local
   useEffect(() => {

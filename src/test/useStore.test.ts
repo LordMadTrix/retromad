@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { renderHook, act } from '@testing-library/react';
 import { useStore } from '../store/useStore';
 
 // Mock localStorage avant chaque test
@@ -19,10 +20,10 @@ describe('useStore', () => {
   });
 
   it('should toggle favorite on a game', () => {
-    const { result, rerender } = renderHook(
-      () => useStore(),
-      { initialProps: { systems: [], games: [{ id: '1', favorite: false } as any] } }
-    );
+    // Le store Zustand se peuple via setState (les initialProps de renderHook
+    // sont des props du callback, pas l'etat du store).
+    useStore.setState({ games: [{ id: '1', favorite: false } as any] });
+    const { result } = renderHook(() => useStore());
 
     // Toggle favorite
     act(() => {
@@ -50,16 +51,24 @@ describe('useStore', () => {
   });
 
   it('should persist and reload from localStorage', () => {
-    const { result, rerender } = renderHook(
-      () => useStore(),
-      { initialProps: { systems: [{ id: '1', name: 'Test' } as any] } }
+    const { result } = renderHook(() => useStore());
+
+    // Format lu par loadFromLocalStorage (cle 'retromad-store').
+    // Le store ne persiste ni systems ni games via partialize :
+    // la relecture explicite restaure games, settings et kioskConfig.
+    localStorage.setItem(
+      'retromad-store',
+      JSON.stringify({
+        games: [{ id: '2', title: 'Persisted' } as any],
+        settings: { ...result.current.settings, soundVolume: 0.3 },
+      })
     );
 
-    // Simulate storage
-    localStorage.setItem('retromad-store', JSON.stringify({ systems: [{ id: '2', name: 'Persisted' } as any] }));
+    act(() => {
+      result.current.loadFromLocalStorage();
+    });
 
-    rerender();
-
-    expect(result.current.systems[0].name).toBe('Persisted');
+    expect(result.current.games[0].id).toBe('2');
+    expect(result.current.settings.soundVolume).toBe(0.3);
   });
 });

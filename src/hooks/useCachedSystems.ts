@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { System } from '../types';
 
 /**
@@ -9,11 +9,14 @@ import { System } from '../types';
  *  const { systems, isLoaded, refetch } = useCachedSystems();
  *  // Utilisez systems à la place de useState([]) dans les vues statiques
  */
-export const useCachedSystems = () => {
+export const useCachedSystems = (initialSystems: System[] = []) => {
   const [data, setData] = useState<{
     systems: System[];
     lastUpdated: number;
-  }>({ systems: [], lastUpdated: 0 });
+  }>({
+    systems: initialSystems,
+    lastUpdated: initialSystems.length > 0 ? Date.now() : 0,
+  });
 
   const refetch = useCallback(() => {
     setData({ systems: [], lastUpdated: 0 });
@@ -31,7 +34,7 @@ export const useCachedSystems = () => {
     if (cached && cacheAge < 300000 && cached !== '[]') {
       try {
         const parsed = JSON.parse(cached);
-        setData({ systems: parsed, lastUpdated: parseInt(cacheTs, 10) || 0 });
+        setData({ systems: parsed, lastUpdated: parseInt(cacheTs ?? '0', 10) || 0 });
         return;
       } catch (e) {
         console.warn('[useCachedSystems] Erreur parsing cache:', e);

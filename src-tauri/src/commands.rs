@@ -12,9 +12,14 @@ use crate::scraper::ScraperService;
 use crate::storage::StorageService;
 use crate::usb;
 use base64::Engine;
-use chrono::Utc;
-use std::sync::Mutex;
+use chrono::{DateTime, Utc};
+use regex::Regex;
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
+use tauri::{AppHandle, Emitter, State, WebviewWindow};
 
 // Débounce pour les événements d'import de jeux
 static LAST_GAMES_EMIT: Mutex<Option<(std::time::Instant, usize)>> = Mutex::new(None);
@@ -22,7 +27,7 @@ static LAST_GAMES_EMIT: Mutex<Option<(std::time::Instant, usize)>> = Mutex::new(
 const GAMES_EMIT_DEBOUNCE_MS: u64 = 1000; // 1 seconde
 
 /// Émet un événement de nouveau jeux importé avec débounce
-fn emit_games_auto_imported_debounced(
+pub(crate) fn emit_games_auto_imported_debounced(
     app: &AppHandle,
     new_count: usize,
 ) -> Result<(), String> {
@@ -85,7 +90,7 @@ impl AppState {
                 );
                 let _ = scan_and_merge_roms(&storage_ref, |_, _| {});
                 // Utilisation du débounce pour éviter les émissions multiples
-                let _ = emit_games_auto_imported_debounced(app_handle, new_count);
+                let _ = emit_games_auto_imported_debounced(&app_handle, new_count);
             }
         });
 
@@ -119,7 +124,7 @@ pub async fn save_settings(
 #[tauri::command]
 pub async fn select_directory(
     app: AppHandle,
-    state: State<'_, AppState>,
+    _state: State<'_, AppState>,
 ) -> Result<Option<String>, String> {
     let picked = rfd::AsyncFileDialog::new()
         .set_title("Sélectionner un répertoire RetroMad")
@@ -127,16 +132,14 @@ pub async fn select_directory(
         .await;
     let picked_path = picked.map(|h| h.path().to_string_lossy().to_string());
 
-    // Validation : s'assurer que le chemin est dans public/
+    // Validation : chemin absolu, existant et dossier.
+    // Pas de confinement a public/ : ce selecteur sert a designer les dossiers
+    // ROMs et BIOS, que l'utilisateur peut placer sur n'importe quel disque
+    // (cle USB, disque externe...) - voir AdminHubModal / SettingsModal.
     if let Some(path) = &picked_path {
         let path = Path::new(path);
-        if !path.is_absolute() {
-            // Chemin relatif - considérer comme invalide
-            return Ok(None);
-        }
-        let allowed = path.starts_with(&state.storage.project_root.join("public"));
-        if !allowed {
-            show_error_app(&app, "Chemin hors de la zone autorisée (doit être dans public/)");
+        if !path.is_absolute() || !path.is_dir() {
+            show_error_app(&app, "Dossier invalide (chemin absolu et existant requis)");
             return Ok(None);
         }
     }
@@ -177,9 +180,9 @@ pub async fn open_bios_folder(
     };
     let target = bios_root.join(&system_id);
 
-    // Sécurité : s'assurer que la cible est dans public/bios
-    let allowed_bios = state.storage.project_root.join("public").join("bios");
-    if !target.starts_with(&allowed_bios) {
+    // Securite : la cible doit rester dans la racine BIOS resolue
+    // (dossier par defaut public/bios, ou biosDir personnalise des reglages).
+    if !target.starts_with(&bios_root) {
         show_error_app(&app, "Chemin BIOS hors zone autorisée");
         return Ok(false);
     }
@@ -204,8 +207,9 @@ pub async fn open_external(url: String) -> Result<bool, String> {
 const COMPANY_VIDEO_EXTS: &[&str] = &[".mp4", ".webm", ".ogv", ".mov", ".m4v"];
 const GALLERY_IMAGE_EXTS: &[&str] = &[".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif"];
 
-#[tauri::command]
-pub async fn sanitize_company_id(id: &str) -> Option<&str> {
+// Helper interne synchrone (non expose comme commande Tauri : aucun appelant
+// ne l'attend, et une commande async prenant une reference doit retourner Result).
+pub fn sanitize_company_id(id: &str) -> Option<&str> {
     if !id.is_empty()
         && id.len() <= 64
         && id

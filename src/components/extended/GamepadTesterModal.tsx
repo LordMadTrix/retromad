@@ -6,7 +6,7 @@ import {
   Activity,
   Layers,
 } from 'lucide-react';
-import { GamepadLayoutType } from '../../types/extendedFeatures';
+import { GamepadLayoutType } from '../../types';
 
 interface GamepadTesterModalProps {
   isOpen: boolean;

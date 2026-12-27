@@ -48,6 +48,25 @@ pub fn parse_args(command_str: &str) -> Vec<String> {
     args
 }
 
+/// Construit une `Command` dont la fenêtre console est masquée sous Windows.
+///
+/// RetroMad est une application GUI (`windows_subsystem = "windows"`) : elle n'a
+/// pas de console à hériter. Sans le drapeau `CREATE_NO_WINDOW`, chaque processus
+/// enfant console (p. ex. `where.exe` pendant la détection des émulateurs) reçoit
+/// une nouvelle fenêtre console visible — au démarrage, la détection enchaînait
+/// une quinzaine d'appels et autant de fenêtres qui clignotaient à l'écran.
+/// Les flux pipés et le code de retour sont inchangés.
+pub fn hidden_command(program: &str) -> Command {
+    let mut cmd = Command::new(program);
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
 /// Recherche un exécutable dans le PATH système (Windows `where`, Linux `which`).
 pub fn find_binary_in_path(binary_name: &str) -> Option<String> {
     if binary_name.is_empty()
@@ -62,7 +81,7 @@ pub fn find_binary_in_path(binary_name: &str) -> Option<String> {
     } else {
         "which"
     };
-    let output = Command::new(checker)
+    let output = hidden_command(checker)
         .arg(binary_name)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -110,7 +129,7 @@ pub fn detect_installed_emulators(
             let mut detected_path: Option<String> = None;
 
             if !is_windows && emu.category == "flatpak" {
-                if let Ok(status) = Command::new("flatpak")
+                if let Ok(status) = hidden_command("flatpak")
                     .args(["info", "org.libretro.RetroArch"])
                     .stdout(Stdio::null())
                     .stderr(Stdio::null())

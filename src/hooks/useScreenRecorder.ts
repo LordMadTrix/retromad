@@ -223,8 +223,8 @@ export function useScreenRecorder(): UseScreenRecorder {
           } else {
             setState((s) => ({ ...s, error: result?.error || 'Sauvegarde impossible.', recordedName: null }));
           }
-        } catch (e: any) {
-          setState((s) => ({ ...s, error: e?.message || 'Sauvegarde impossible.', recordedName: null }));
+        } catch (e) {
+          setState((s) => ({ ...s, error: (e as { message?: string } | null)?.message || 'Sauvegarde impossible.', recordedName: null }));
         }
 
         // Libere le flux capture.
@@ -240,14 +240,14 @@ export function useScreenRecorder(): UseScreenRecorder {
         setState((s) => ({ ...s, elapsed: Math.round((Date.now() - startAtRef.current) / 1000) }));
       }, 1000);
       timerRef.current = timer;
-    } catch (e: any) {
+    } catch (e) {
       console.error('[RetroMad] start recording:', e);
       setState({
         phase: 'idle',
         elapsed: 0,
         previewUrl: null,
         recordedName: null,
-        error: e?.message || "Impossible de demarrer l'enregistrement.",
+        error: (e as { message?: string } | null)?.message || "Impossible de demarrer l'enregistrement.",
       });
     }
   }, [generateThumbnail]);

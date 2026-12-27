@@ -16,7 +16,7 @@ import {
   Compass,
   RotateCcw,
 } from 'lucide-react';
-import { ChiptuneTrack } from '../../types/retroFeatures';
+import { ChiptuneTrack } from '../../types';
 import { useRetroJukebox } from '../../hooks/useRetroJukebox';
 
 interface RetroJukeboxFloatingPlayerProps {

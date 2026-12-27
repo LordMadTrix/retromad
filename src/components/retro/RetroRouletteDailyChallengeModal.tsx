@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { Game } from '../../types';
-import { DailyChallenge } from '../../types/retroFeatures';
+import { DailyChallenge } from '../../types';
 import { INITIAL_DAILY_CHALLENGES } from '../../data/retroFeaturesData';
 
 interface RetroRouletteDailyChallengeModalProps {

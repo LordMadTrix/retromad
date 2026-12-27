@@ -13,7 +13,7 @@ interface WebEmulatorModalProps {
 /**
  * Lecteur d'émulation web (EmulatorJS via CDN public).
  * Permet de lancer les ROMs servies par Vite directement dans le navigateur,
- * en complément du lancement desktop via RetroArch (mode Electron).
+ * en complément du lancement desktop via RetroArch (application bureau Tauri).
  */
 export const WebEmulatorModal: React.FC<WebEmulatorModalProps> = ({ game, onClose }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);

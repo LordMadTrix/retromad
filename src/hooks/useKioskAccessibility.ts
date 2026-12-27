@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
  * Gère la navigation manette, le focus visible et les raccourcis clavier
  */
 export const useKioskAccessibility = () => {
-  const focusRef = useRef<HTMLOrForeignElement>(null);
+  const focusRef = useRef<HTMLElement>(null);
   const lastKeyRef = useRef<string>('');
   const [focusVisible, setFocusVisible] = useState(false);
 
@@ -18,7 +18,7 @@ export const useKioskAccessibility = () => {
       if (
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement ||
-        e.target.isContentEditable
+        (e.target instanceof HTMLElement && e.target.isContentEditable)
       ) {
         return;
       }
@@ -29,10 +29,10 @@ export const useKioskAccessibility = () => {
       switch (e.key) {
         case 'ArrowUp': {
           const prev = currentElement.previousElementSibling as
-            | HTMLOrForeignElement
+            | HTMLElement
             | null;
           if (prev) {
-            focusVisible.current = true;
+            setFocusVisible(true);
             // Add ARIA focus style
             prev.setAttribute(
               'style',
@@ -46,10 +46,10 @@ export const useKioskAccessibility = () => {
 
         case 'ArrowDown': {
           const next = currentElement.nextElementSibling as
-            | HTMLOrForeignElement
+            | HTMLElement
             | null;
           if (next) {
-            focusVisible.current = true;
+            setFocusVisible(true);
             next.setAttribute(
               'style',
               next.getAttribute('style') + '; outline: 2px solid #e94560; outline-offset: 2px;'
@@ -63,7 +63,7 @@ export const useKioskAccessibility = () => {
         case 'ArrowLeft': {
           const prevGrid = focusRef.current?.parentElement?.previousElementSibling;
           if (prevGrid) {
-            const firstItem = prevGrid.firstElementChild as HTMLOrForeignElement | null;
+            const firstItem = prevGrid.firstElementChild as HTMLElement | null;
             if (firstItem) {
               firstItem.focus();
               firstItem.setAttribute(
@@ -79,7 +79,7 @@ export const useKioskAccessibility = () => {
         case 'ArrowRight': {
           const nextGrid = focusRef.current?.parentElement?.nextElementSibling;
           if (nextGrid) {
-            const lastItem = nextGrid.lastElementChild as HTMLOrForeignElement | null;
+            const lastItem = nextGrid.lastElementChild as HTMLElement | null;
             if (lastItem) {
               lastItem.focus();
               lastItem.setAttribute(
@@ -127,7 +127,7 @@ export const useKioskAccessibility = () => {
     };
 
     document.addEventListener('keydown', handleKeyDown);
-    document.addEventListener('mousedown', () => (focusVisible.current = false));
+    document.addEventListener('mousedown', () => setFocusVisible(false));
 
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
@@ -137,7 +137,7 @@ export const useKioskAccessibility = () => {
   // Tracking du focus visible via CSS class
   useEffect(() => {
     const root = document.documentElement;
-    if (focusVisible.current) {
+    if (focusVisible) {
       root.classList.add('kiosk-focus-visible');
     } else {
       root.classList.remove('kiosk-focus-visible');

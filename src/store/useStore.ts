@@ -1,6 +1,12 @@
 // src/store/useStore.ts
-import create from 'zustand';
+import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
+import type {
+  DailyChallenge,
+  GameCheat,
+  RetroAchievement,
+  SaveStateItem,
+} from '../types';
 
 // Types du state global
 interface System {
@@ -247,10 +253,10 @@ interface RetroMadState {
   games: Game[];
   settings: AppSettings;
   playerProfile: PlayerProfile;
-  cheats: any[]; // GameCheat[]
-  saveStates: any[]; // SaveStateItem[]
-  achievements: any[]; // RetroAchievement[]
-  dailyChallenges: any[]; // DailyChallenge[]
+  cheats: GameCheat[];
+  saveStates: SaveStateItem[];
+  achievements: RetroAchievement[];
+  dailyChallenges: DailyChallenge[];
   kioskConfig: KioskConfig;
 
   // Actions systèmes
@@ -424,7 +430,7 @@ export const useStore = create<RetroMadState>()(
         playerProfile: state.playerProfile,
       }),
       // Rehydratation progressive
-      onRehydrateStorage: (state, error) => {
+      onRehydrateStorage: () => (state, error) => {
         if (error) return;
         // Validation des données à la réhydratation
         if (state?.settings) {
@@ -456,8 +462,8 @@ export const useGames = () => useStore((state) => state.games);
 export const useSettings = () => useStore((state) => state.settings);
 export const useKioskConfig = () => useStore((state) => state.kioskConfig);
 export const usePlayerProfile = () => useStore((state) => state.playerProfile);
-export useAchievements = () => useStore((state) => state.achievements);
-export useDailyChallenges = () => useStore((state) => state.dailyChallenges);
+export const useAchievements = () => useStore((state) => state.achievements);
+export const useDailyChallenges = () => useStore((state) => state.dailyChallenges);
 
 /** Hooks d'actions */
 export const useToggleFavorite = (gameId: string) =>
