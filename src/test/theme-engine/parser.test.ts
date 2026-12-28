@@ -216,3 +216,35 @@ describe('reloadableHiscores (V3)', () => {
     expect(layout.elements[0].props.x).toBe('10');
   });
 });
+
+describe('finition — groupes de menus et textFallback (D1/D7)', () => {
+  it('menus sans menuIndex : groupes séquentiels ; menuIndex explicite repris', () => {
+    const l = parseLayout(`<layout width="1920" height="1080">
+      <menu type="custom"><itemDefaults/><item selected="true"/></menu>
+      <menu type="custom"><itemDefaults/><item selected="true"/></menu>
+      <menu type="custom" menuIndex="0"><itemDefaults/><item selected="true"/></menu>
+      <menu type="custom"><itemDefaults/><item selected="true"/></menu>
+    </layout>`);
+    const idx = l.elements.filter((e) => e.kind === 'menu').map((e) => e.menu!.menuIndex);
+    expect(idx).toEqual([0, 1, 0, 2]);
+  });
+
+  it('textFallback du <menu> : true/yes seulement', () => {
+    const l = parseLayout(`<layout width="1920" height="1080">
+      <menu type="custom" textFallback="true"><itemDefaults/><item selected="true"/></menu>
+      <menu type="custom" textFallback="yes"><itemDefaults/><item selected="true"/></menu>
+      <menu type="custom" textFallback="false"><itemDefaults/><item selected="true"/></menu>
+      <menu type="custom"><itemDefaults/><item selected="true"/></menu>
+    </layout>`);
+    const tf = l.elements.filter((e) => e.kind === 'menu').map((e) => e.menu!.textFallback);
+    expect(tf).toEqual([true, true, false, false]);
+  });
+});
+
+describe('finition — type de menu par défaut (D2.3)', () => {
+  it('un <menu> sans type est « vertical » (défaut PageBuilder)', () => {
+    const l = parseLayout('<layout><menu><itemDefaults/><item selected="true"/></menu></layout>');
+    const menu = l.elements.find((e) => e.kind === 'menu')!.menu!;
+    expect(menu.type).toBe('vertical');
+  });
+});

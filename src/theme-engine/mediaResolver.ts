@@ -230,7 +230,7 @@ export class ThemeMediaResolver {
       case 'collectionIndex':
         return String(ctx.collectionIndex + 1);
       case 'collectionIndexSize':
-        return `${ctx.collectionIndex + 1} / ${ctx.collectionSize}`;
+        return `${ctx.collectionIndex + 1}/${ctx.collectionSize}`;
       case 'playlist':
         return ctx.playlistName === 'all' ? ctx.collectionName : ctx.playlistName;
       case 'time': {
@@ -264,6 +264,10 @@ export class ThemeMediaResolver {
         .replace(/%I/g, String(h12).padStart(2, '0'))
         .replace(/%p/g, h24 < 12 ? 'AM' : 'PM');
     }
+    // La valeur BRUTE sert aux comparaisons d'affixes : après
+    // substitution de textFormat (ex. « (%s) »), elle ne serait plus
+    // lisible — les affixes entourent la valeur substituée.
+    const rawText = value;
     if (props.textFormat && props.textFormat.includes('%s')) {
       value = props.textFormat.replace(/%s/g, value);
     }
@@ -273,14 +277,32 @@ export class ThemeMediaResolver {
       props.pluralPrefix !== undefined ||
       props.pluralPostfix !== undefined;
     if (hasAffixes) {
-      const n = rawNumber;
-      if (Number.isFinite(n)) {
-        value =
-          n === 1
-            ? `${props.singlePrefix ?? ''}${value}${props.singlePostfix ?? ''}`
-            : `${props.pluralPrefix ?? ''}${value}${props.pluralPostfix ?? ''}`;
+      // Sémantique ReloadableText de RetroFE : les affixes s'appliquent
+      // à TOUT texte non vide, numérique ou non. Cas particuliers :
+      // « 0 » prend singlePrefix + pluralPostfix ; « 1 » prend les deux
+      // affixes singuliers ; collectionIndex(IndexSize) tranche sur
+      // l'index 0-based (0 → singlePrefix + pluralPostfix, 1 → les
+      // deux singuliers, sinon pluriel).
+      const sp = props.singlePrefix ?? '';
+      const sx = props.singlePostfix ?? '';
+      const pp = props.pluralPrefix ?? '';
+      const px = props.pluralPostfix ?? '';
+      void rawNumber;
+      if (type === 'collectionIndex' || type === 'collectionIndexSize') {
+        const idx = this.ctx().collectionIndex;
+        value = idx === 0 ? `${sp}${value}${px}` : idx === 1 ? `${sp}${value}${sx}` : `${pp}${value}${px}`;
+      } else if (rawText === '0') {
+        value = `${sp}${value}${px}`;
+      } else if (rawText === '1') {
+        value = `${sp}${value}${sx}`;
+      } else if (rawText !== '') {
+        value = `${pp}${value}${px}`;
       }
     }
+    // textFormat du format : transformation de casse, appliquée après
+    // les affixes (ReloadableText transforme la chaîne composée).
+    if (props.textFormat === 'uppercase') value = value.toUpperCase();
+    if (props.textFormat === 'lowercase') value = value.toLowerCase();
     return value;
   }
 
@@ -486,7 +508,12 @@ export class ThemeMediaResolver {
       : flags.common
         ? ['_common']
         : collectionFolderCandidates(this.collectionPath()).map(encodePath);
-    const ext = mediaKind === 'video' ? 'mp4' : mediaKind === 'audio' ? 'mp3' : 'png';
+    // Extension canonique unique par type de média. RetroFE, qui lit
+    // le disque local, essaie plusieurs extensions (avi/mkv/jpg…) ;
+    // RetroMad résout par HTTP : multiplier les candidates produirait
+    // une cascade de requêtes en échec et des clignotements à chaque
+    // artwork. Divergence assumée et documentée (passe de finition).
+    const exts = [mediaKind === 'video' ? 'mp4' : mediaKind === 'audio' ? 'mp3' : 'png'];
     // Repli ordonné des types vidéo étendus CoinOPS (V3) : le type
     // exact d'abord, puis le type standard `video` dans la même
     // arborescence, avant tout repli sur le média de l'item.
@@ -500,16 +527,18 @@ export class ThemeMediaResolver {
     const candidates: string[] = [];
     for (const t of typeChain) {
       for (const part of collectionParts) {
-        if (flags.system) {
-          candidates.push(
-            `${root}collections/${part}/system_artwork/${encodeURIComponent(t)}.${ext}`
-          );
-        } else {
-          const basename = this.basenameFor(t, item);
-          if (!basename) continue;
-          candidates.push(
-            `${root}collections/${part}/medium_artwork/${encodeURIComponent(t)}/${encodeURIComponent(basename)}.${ext}`
-          );
+        for (const ext of exts) {
+          if (flags.system) {
+            candidates.push(
+              `${root}collections/${part}/system_artwork/${encodeURIComponent(t)}.${ext}`
+            );
+          } else {
+            const basename = this.basenameFor(t, item);
+            if (!basename) continue;
+            candidates.push(
+              `${root}collections/${part}/medium_artwork/${encodeURIComponent(t)}/${encodeURIComponent(basename)}.${ext}`
+            );
+          }
         }
       }
       if (item.isCollection && !flags.menu) {
@@ -517,8 +546,10 @@ export class ThemeMediaResolver {
           ? ['_common']
           : collectionFolderCandidates(item.name).map(encodePath);
         for (const part of ownParts) {
-          const url = `${root}collections/${part}/system_artwork/${encodeURIComponent(t)}.${ext}`;
-          if (!candidates.includes(url)) candidates.push(url);
+          for (const ext of exts) {
+            const url = `${root}collections/${part}/system_artwork/${encodeURIComponent(t)}.${ext}`;
+            if (!candidates.includes(url)) candidates.push(url);
+          }
         }
       }
     }
@@ -540,7 +571,20 @@ export class ThemeMediaResolver {
   }
 
   /** Résout le média d'un item de menu selon imageType / videoType du menu. */
-  resolveMenuItemMedia(menu: MenuDef, item: EngineItem): ResolvedMedia | null {
+  resolveMenuItemMedia(
+    menu: MenuDef,
+    item: EngineItem,
+    opts?: { failedUrls?: string[] }
+  ): ResolvedMedia | null {
+    this.failedUrlsNow = opts?.failedUrls ?? [];
+    try {
+      return this.resolveMenuItemMediaInner(menu, item);
+    } finally {
+      this.failedUrlsNow = [];
+    }
+  }
+
+  private resolveMenuItemMediaInner(menu: MenuDef, item: EngineItem): ResolvedMedia | null {
     // Mode du menu (layout/common…) : les médias d'items viennent du thème.
     // Sur les menus, le format n'honore pas le drapeau system.
     const flags = parseModeFlags(menu.mode);
@@ -548,11 +592,11 @@ export class ThemeMediaResolver {
     if (flags.layout || flags.common) {
       if (menu.videoType) {
         const v = this.resolveThemedMedia(effectiveMode, item, menu.videoType, 'video');
-        if (v) return v;
+        if (v && v.kind !== 'text' && this.urlOk(v.url)) return v;
       }
       if (menu.imageType) {
         const im = this.resolveThemedMedia(effectiveMode, item, menu.imageType, 'image');
-        if (im) return im;
+        if (im && im.kind !== 'text' && this.urlOk(im.url)) return im;
       }
       return null;
     }
@@ -561,30 +605,26 @@ export class ThemeMediaResolver {
     if (videoType) {
       const ov = ctx.mediaOverrides?.[videoType];
       if (ov && item.metadata.fileBase) {
-        return {
-          kind: 'video',
-          url: `${this.dataBase()}${encodePath(ov)}/${encodeURIComponent(item.metadata.fileBase)}.mp4`,
-        };
+        const url = `${this.dataBase()}${encodePath(ov)}/${encodeURIComponent(item.metadata.fileBase)}.mp4`;
+        if (this.urlOk(url)) return { kind: 'video', url };
       }
       const v = item.media[videoType] ?? (videoType !== 'video' ? item.media.video : undefined);
-      if (v) return { kind: 'video', url: v };
+      if (v && this.urlOk(v)) return { kind: 'video', url: v };
     }
     const imageType = menu.imageType;
     if (imageType && imageType !== 'video') {
       const ov = ctx.mediaOverrides?.[imageType];
       if (ov && item.metadata.fileBase) {
-        return {
-          kind: 'image',
-          url: `${this.dataBase()}${encodePath(ov)}/${encodeURIComponent(item.metadata.fileBase)}.png`,
-        };
+        const url = `${this.dataBase()}${encodePath(ov)}/${encodeURIComponent(item.metadata.fileBase)}.png`;
+        if (this.urlOk(url)) return { kind: 'image', url };
       }
       const url = item.media[imageType];
-      if (url) return { kind: 'image', url };
+      if (url && this.urlOk(url)) return { kind: 'image', url };
     }
     // Chaîne de repli V1 (documentée) : premier artwork disponible.
     for (const t of ['logo', 'artwork_front', 'boxart', 'screenshot', 'fanart', 'screentitle', 'medium_front']) {
       const url = item.media[t];
-      if (url) return { kind: 'image', url };
+      if (url && this.urlOk(url)) return { kind: 'image', url };
     }
     return null;
   }

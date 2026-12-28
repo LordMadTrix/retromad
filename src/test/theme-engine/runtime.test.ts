@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { parseLayout } from '../../theme-engine/parser';
 import {
+  DEFAULT_ATTRACT_CONFIG,
   EngineItem,
   ResolvedMedia,
   RuntimeHost,
@@ -239,9 +240,13 @@ describe('runtime — éléments rechargeables V2', () => {
     rt.tick(0.1); // fin de l'attente initiale (startTime = 0)
     rt.tick(1); // 1 s de défilement à 50 px/s
     expect(node().props.scrollOffset).toBe(-50);
-    // 3 s de plus : le bout (-200) est atteint et borné.
+    // 3 s de plus : -200 (la fin du texte atteint le bord, le
+    // défilement continue — le format fait sortir le texte en entier).
     rt.tick(3);
     expect(node().props.scrollOffset).toBe(-200);
+    // 2 s de plus : sortie complète (-300), texte masqué.
+    rt.tick(2);
+    expect(node().props.scrollOffset).toBe(-300);
     // Fin de cycle (endTime = 0) : retour au départ.
     rt.tick(0.1);
     expect(node().props.scrollOffset).toBe(0);
@@ -619,5 +624,150 @@ describe('runtime — filtre monitor (second écran, V3)', () => {
     const nodes = rt.getSnapshot().filter((n) => n.kind === 'image');
     expect(nodes).toHaveLength(1);
     expect(nodes[0].media).toEqual({ kind: 'image', url: 'images/principal.png' });
+  });
+});
+
+describe('finition — groupes de menus, filtres menuIndex, replis (D1/D2/D3/D7)', () => {
+  const XML2 = `
+  <layout width="1920" height="1080">
+    <image src="images/cadre0.png" x="0" y="0" width="100" height="100" layer="4" alpha="1">
+      <onMenuExit menuIndex="0"><set duration="0.01"><animate type="alpha" to="0"/></set></onMenuExit>
+      <onMenuEnter menuIndex="0"><set duration="0.01"><animate type="alpha" to="1"/></set></onMenuEnter>
+    </image>
+    <image src="images/cadre1.png" x="200" y="0" width="100" height="100" layer="5" alpha="0">
+      <onMenuEnter menuIndex="1"><set duration="0.01"><animate type="alpha" to="1"/></set></onMenuEnter>
+    </image>
+    <menu type="custom" imageType="logo" orientation="horizontal">
+      <itemDefaults x="0" y="0" alpha="1" width="100" layer="9"/>
+      <item selected="true"/>
+      <item xOffset="120"/>
+    </menu>
+    <menu type="custom" imageType="artwork_front" orientation="horizontal">
+      <itemDefaults x="0" y="300" alpha="1" width="100" layer="12"/>
+      <item selected="true"/>
+      <item xOffset="120"/>
+    </menu>
+  </layout>`;
+
+  it('chaque groupe de menus dessine la collection de SA profondeur', () => {
+    const rt = new ThemeRuntime(parseLayout(XML2), makeHost());
+    rt.setCollection(makeItems(4), 'Main');
+    rt.enter();
+    const itemNodes = () => rt.getSnapshot().filter((n) => n.kind === 'menuItem');
+    // Profondeur 0 : le groupe 1 n'est pas encore lié, il ne dessine rien.
+    expect(itemNodes().length).toBeGreaterThan(0);
+    expect(itemNodes().every((n) => n.key.startsWith('menu-0-'))).toBe(true);
+    // Descente : le groupe 1 reçoit la nouvelle collection, le groupe 0
+    // conserve celle du Main (modèle Page::draw / pushCollection).
+    rt.menuDepth = 1;
+    const games: EngineItem[] = [0, 1, 2].map((i) => ({
+      id: `g-${i}`,
+      name: `Game ${i}`,
+      metadata: { title: `Game ${i}` },
+      media: { logo: `logos/g-${i}.png`, artwork_front: `front/g-${i}.png` },
+    }));
+    rt.setCollection(games, 'Systeme');
+    const nodes = itemNodes();
+    expect(nodes.some((n) => n.key.startsWith('menu-0-') && n.key.includes('jeu-'))).toBe(true);
+    expect(nodes.some((n) => n.key.startsWith('menu-1-') && n.key.includes('g-'))).toBe(true);
+    expect(nodes.every((n) => !n.key.startsWith('menu-1-') || !n.key.includes('jeu-'))).toBe(true);
+  });
+
+  it('les filtres menuIndex des éléments sont évalués contre la profondeur courante', () => {
+    const rt = new ThemeRuntime(parseLayout(XML2), makeHost());
+    rt.setCollection(makeItems(4), 'Main');
+    rt.enter();
+    const cadre0 = () => rt.getSnapshot().find((n) => n.key === 'el-0')!;
+    const cadre1 = () => rt.getSnapshot().find((n) => n.key === 'el-1')!;
+    // Descente : sortie à la profondeur 0, entrée à la profondeur 1.
+    rt.dispatch('onMenuExit');
+    rt.menuDepth = 1;
+    rt.dispatch('onMenuEnter');
+    rt.tick(0.05);
+    expect(cadre0().props.alpha).toBe(0);
+    expect(cadre1().props.alpha).toBe(1);
+  });
+
+  it('filtre « i » : éclipse le bloc indexé par profondeur pour le menu actif', () => {
+    const XML3 = `
+    <layout width="1920" height="1080">
+      <menu type="custom" imageType="logo" orientation="horizontal">
+        <itemDefaults x="0" y="0" alpha="1" width="100" layer="9">
+          <onHighlightEnter menuIndex="i"><set duration="0.01"><animate type="alpha" to="0.5"/></set></onHighlightEnter>
+          <onHighlightEnter menuIndex="0"><set duration="0.01"><animate type="alpha" to="0.9"/></set></onHighlightEnter>
+        </itemDefaults>
+        <item selected="true"/>
+        <item xOffset="120"/>
+      </menu>
+    </layout>`;
+    const rt = new ThemeRuntime(parseLayout(XML3), makeHost());
+    rt.setCollection(makeItems(3), 'Main');
+    rt.enter();
+    rt.tick(0.05);
+    const sel = rt.getSnapshot().find((n) => n.kind === 'menuItem' && n.selected)!;
+    expect(sel.props.alpha).toBeCloseTo(0.5);
+  });
+
+  it('textFallback : texte seulement si le <menu> le déclare', () => {
+    const XML4 = `
+    <layout width="1920" height="1080">
+      <menu type="custom" imageType="artwork_front" textFallback="true" orientation="horizontal">
+        <itemDefaults x="0" y="0" alpha="1" width="100" layer="9"/>
+        <item selected="true"/>
+      </menu>
+      <menu type="custom" imageType="artwork_front" orientation="horizontal">
+        <itemDefaults x="0" y="200" alpha="1" width="100" layer="10"/>
+        <item selected="true"/>
+      </menu>
+    </layout>`;
+    const hostNull: RuntimeHost = {
+      playSound: () => {},
+      resolveReloadable: () => null,
+      resolveMenuItemMedia: () => null,
+    };
+    const rt = new ThemeRuntime(parseLayout(XML4), hostNull);
+    rt.setCollection(makeItems(3), 'Main');
+    rt.enter();
+    const sel0 = rt.getSnapshot().find((n) => n.kind === 'menuItem' && n.selected && n.key.startsWith('menu-0-'))!;
+    expect(sel0.media).toEqual({ kind: 'text', text: 'Jeu 0' });
+    // Le second menu (sans textFallback) se lie à la profondeur 1 :
+    // aucun repli texte, média null.
+    rt.menuDepth = 1;
+    rt.setCollection(makeItems(3), 'Systeme');
+    const sel1 = rt.getSnapshot().find((n) => n.kind === 'menuItem' && n.selected && n.key.startsWith('menu-1-'))!;
+    expect(sel1.media).toBeNull();
+  });
+
+  it('échec vidéo d’un item : repli sur l’image via reportMediaError', () => {
+    const XML5 = `
+    <layout width="1920" height="1080">
+      <menu type="custom" videoType="video" imageType="artwork_front" orientation="horizontal">
+        <itemDefaults x="0" y="0" alpha="1" width="100" layer="9"/>
+        <item selected="true"/>
+      </menu>
+    </layout>`;
+    const host: RuntimeHost = {
+      playSound: () => {},
+      resolveReloadable: () => null,
+      resolveMenuItemMedia: (_menu, item, failed) => {
+        const video = item.media.video;
+        if (video && !(failed ?? []).includes(video)) return { kind: 'video', url: video };
+        if (item.media.logo) return { kind: 'image', url: item.media.logo };
+        return null;
+      },
+    };
+    const items = makeItems(2);
+    items[0].media.video = 'videos/jeu-0.mp4';
+    const rt = new ThemeRuntime(parseLayout(XML5), host);
+    rt.setCollection(items, 'Main');
+    rt.enter();
+    const sel = () => rt.getSnapshot().find((n) => n.kind === 'menuItem' && n.selected)!;
+    expect(sel().media).toEqual({ kind: 'video', url: 'videos/jeu-0.mp4' });
+    rt.reportMediaError(sel().key, 'videos/jeu-0.mp4');
+    expect(sel().media).toEqual({ kind: 'image', url: 'logos/jeu-0.png' });
+  });
+
+  it('défaut attract du format : entrée à 19 s (GlobalOpts)', () => {
+    expect(DEFAULT_ATTRACT_CONFIG.time).toBe(19);
   });
 });

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   aspectRatioString,
   attractConfigFromConf,
+  attractCyclePlaylistOnlyFromConf,
   cyclePlaylistsFromConf,
   fixedResLayoutsFromConf,
   layoutFileCandidates,
@@ -86,5 +87,13 @@ describe('fichiers layout candidats', () => {
     expect(menuSortFromConf(parseSettingsConf('list.menuSort = year'))).toBe('year');
     expect(menuSortFromConf(parseSettingsConf('list.menuSort = title'))).toBe('title');
     expect(menuSortFromConf(parseSettingsConf('layout = Arcades'))).toBeUndefined();
+  });
+});
+
+describe('finition — attractModeCyclePlaylist (D6)', () => {
+  it('défaut false ; true seulement si le conf le déclare', () => {
+    expect(attractCyclePlaylistOnlyFromConf({})).toBe(false);
+    expect(attractCyclePlaylistOnlyFromConf({ attractModeCyclePlaylist: 'true' })).toBe(true);
+    expect(attractCyclePlaylistOnlyFromConf({ attractModeCyclePlaylist: 'false' })).toBe(false);
   });
 });

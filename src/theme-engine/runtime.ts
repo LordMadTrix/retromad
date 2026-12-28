@@ -61,7 +61,11 @@ export interface RuntimeHost {
     opts?: { failedUrls?: string[] }
   ): ResolvedMedia | null;
   /** Résout le média d'un item de menu (imageType / videoType du menu). */
-  resolveMenuItemMedia(menu: MenuDef, item: EngineItem): ResolvedMedia | null;
+  resolveMenuItemMedia(
+    menu: MenuDef,
+    item: EngineItem,
+    failedUrls?: string[]
+  ): ResolvedMedia | null;
   /** Joue un son d'interface (`load`, `highlight`, `select`, `unload`). */
   playSound(type: string): void;
   /** Texte d'état du moteur pour les éléments `statusText` (optionnel). */
@@ -99,9 +103,9 @@ export interface AttractConfig {
   launchMaxScrolls: number;
 }
 
-/** Défauts du format (GlobalOpts d'origine), sauf le délai d'entrée V1 (25 s). */
+/** Défauts du format (GlobalOpts d'origine). */
 export const DEFAULT_ATTRACT_CONFIG: AttractConfig = {
-  time: 25,
+  time: 19,
   nextTime: 19,
   playlistTime: 300,
   collectionTime: 300,
@@ -145,8 +149,10 @@ interface BlockState {
   elapsed: number;
   steps: StepState[];
   loop: boolean;
-  /** menuIndex du porteur (menu propriétaire pour un item, 0 sinon). */
+  /** menuIndex du porteur (menu propriétaire pour un item, -1 sinon). */
   ownerMenuIndex: number;
+  /** Vrai si le porteur est un item du menu actif à la profondeur courante. */
+  ownerActive: boolean;
   /** Marqué quand le bloc a été remplacé par un événement plus récent. */
   dead: boolean;
 }
@@ -185,6 +191,14 @@ interface MenuState {
   slots: MenuItemState[];
   displayIndex: number;
   scrollAnim: { from: number; to: number; elapsed: number; duration: number } | null;
+  /**
+   * Collection liée à ce menu : celle de SA profondeur (menuIndex),
+   * posée quand cette profondeur devient active et conservée ensuite
+   * (chez RetroFE, Page::draw dessine tous les groupes de menus, chacun
+   * avec les items de sa propre profondeur). `null` = jamais liée,
+   * le menu ne dessine rien.
+   */
+  boundItems: EngineItem[] | null;
 }
 
 const ANIMATABLE_NUMERIC = new Set([
@@ -336,6 +350,7 @@ export class ThemeRuntime {
           slots,
           displayIndex: 0,
           scrollAnim: null,
+          boundItems: null,
         });
       } else {
         this.elements.push({
@@ -359,16 +374,26 @@ export class ThemeRuntime {
     return this.collection[idx];
   }
 
-  /** Change la collection affichée (changement de niveau ou de playlist). */
+  /**
+   * Change la collection affichée (changement de niveau ou de playlist).
+   * La collection est liée aux menus du groupe actif (celui de la
+   * profondeur courante) ; les menus des autres groupes conservent la
+   * collection de leur propre profondeur, comme chez RetroFE.
+   */
   setCollection(items: EngineItem[], name: string, opts?: { keepSelection?: boolean }): void {
     this.collection = items;
     this.collectionName = name;
+    const group = this.activeMenuGroup();
     if (!opts?.keepSelection) {
       this.selectedIndex = 0;
       for (const m of this.menus) {
+        if (m.menu.menuIndex !== group) continue;
         m.displayIndex = 0;
         m.scrollAnim = null;
       }
+    }
+    for (const m of this.menus) {
+      if (m.menu.menuIndex === group) m.boundItems = items;
     }
     this.refreshReloadables();
     this.touch();
@@ -391,15 +416,41 @@ export class ThemeRuntime {
     this.entered = true;
     this.lastInteractionAt = this.clock;
     this.dispatch('onEnter');
-    this.dispatchToSelectedSlots('onHighlightEnter');
+    this.dispatchHighlight('onHighlightEnter');
     this.startIdleLoops();
   }
 
-  /** Déclenche un événement uniquement sur l'emplacement sélectionné (relatif 0) de chaque menu. */
-  private dispatchToSelectedSlots(event: string): void {
+  /**
+   * Groupe de menus actif à la profondeur courante : le plus grand
+   * menuIndex défini inférieur ou égal à la profondeur (au-delà du
+   * dernier groupe, RetroFE clone le précédent : le groupe reste donc
+   * le dernier défini).
+   */
+  activeMenuGroup(): number {
+    if (this.menus.length === 0) return 0;
+    let best: number | undefined;
     for (const m of this.menus) {
-      const idx = m.menu.items.findIndex((i) => i.relativeIndex === 0);
-      if (idx >= 0) this.startBlocks(m.slots[idx], this.slotAnimations(m, idx), event, m.menu.menuIndex);
+      if (m.menu.menuIndex <= this.menuDepth && (best === undefined || m.menu.menuIndex > best)) {
+        best = m.menu.menuIndex;
+      }
+    }
+    return best ?? this.menus[0].menu.menuIndex;
+  }
+
+  /**
+   * Déclenche un événement « highlight » comme `Page::triggerEventOnAllMenus`
+   * de RetroFE : tous les éléments de la page et tous les emplacements
+   * de tous les menus le reçoivent ; les filtres `menuIndex` tranchent
+   * (clé « i » pour le groupe actif, profondeur pour les autres).
+   */
+  private dispatchHighlight(event: string): void {
+    for (const el of this.elements) {
+      this.startBlocks(el, el.def.animations, event, -1);
+    }
+    for (const m of this.menus) {
+      m.menu.items.forEach((_itemDef, i) => {
+        this.startBlocks(m.slots[i], this.slotAnimations(m, i), event, m.menu.menuIndex);
+      });
     }
   }
 
@@ -414,14 +465,39 @@ export class ThemeRuntime {
     return [...m.menu.itemDefaultsAnimations, ...m.menu.items[idx].animations];
   }
 
-  /** Déclenche un événement sur tous les éléments et items de menu. */
+  /**
+   * Déclenche un événement sur tous les éléments et tous les
+   * emplacements de tous les menus (modèle `triggerEventOnAllMenus`
+   * de RetroFE : chaque porteur filtre par `menuIndex`, le groupe
+   * actif recevant la clé spéciale « i »).
+   */
   dispatch(event: string): void {
     for (const el of this.elements) {
-      this.startBlocks(el, el.def.animations, event, 0);
+      this.startBlocks(el, el.def.animations, event, -1);
     }
     for (const m of this.menus) {
       m.menu.items.forEach((_itemDef, i) => {
         this.startBlocks(m.slots[i], this.slotAnimations(m, i), event, m.menu.menuIndex);
+      });
+    }
+  }
+
+  /**
+   * Déclenche `onMenuIdle` : chez RetroFE, c'est l'animation de repos
+   * d'un composant, jouée seulement si son animation `onIdle` est vide.
+   * On l'approche par un déclenchement par période de repos, en
+   * sautant les porteurs qui ont des blocs `onIdle`.
+   */
+  private dispatchMenuIdle(): void {
+    for (const el of this.elements) {
+      if (el.def.animations.some((a) => a.event === 'onIdle')) continue;
+      this.startBlocks(el, el.def.animations, 'onMenuIdle', -1);
+    }
+    for (const m of this.menus) {
+      m.menu.items.forEach((_itemDef, i) => {
+        const anims = this.slotAnimations(m, i);
+        if (anims.some((a) => a.event === 'onIdle')) return;
+        this.startBlocks(m.slots[i], anims, 'onMenuIdle', m.menu.menuIndex);
       });
     }
   }
@@ -432,9 +508,28 @@ export class ThemeRuntime {
     event: string,
     ownerMenuIndex: number
   ): void {
-    for (const block of animations) {
-      if (block.event !== event) continue;
-      if (!matchMenuIndexFilter(block.menuIndexFilter, ownerMenuIndex, ownerMenuIndex)) continue;
+    // Sémantique RetroFE (PageBuilder/Component) : les filtres menuIndex
+    // sont évalués contre la PAGE courante du thème — chez RetroMad,
+    // le groupe de menus actif à cette profondeur (la couche
+    // « fabricants » de RetroMad ne doit pas décaler la numérotation
+    // des pages du thème : un thème à deux groupes voit ses pages 0
+    // et 1, la seconde couvrant systèmes et jeux). Le filtre spécial
+    // « i » désigne le menu actif et, s'il existe pour cet événement,
+    // il ÉCLIPSE les blocs indexés par page (recherche par clé :
+    // MENU_INDEX_HIGH d'abord, repli sur la page).
+    const ownerActive = ownerMenuIndex >= 0 && ownerMenuIndex === this.activeMenuGroup();
+    const eventBlocks = animations.filter((b) => b.event === event);
+    const hasI =
+      ownerActive &&
+      eventBlocks.some((b) => (b.menuIndexFilter ?? '').trim().toLowerCase() === 'i');
+    for (const block of eventBlocks) {
+      const f = (block.menuIndexFilter ?? '').trim().toLowerCase();
+      if (f === 'i') {
+        if (!hasI) continue;
+      } else {
+        if (hasI) continue;
+        if (!matchMenuIndexFilter(block.menuIndexFilter, this.activeMenuGroup(), ownerMenuIndex)) continue;
+      }
       if (block.playlistFilter && !block.playlistFilter.includes(this.playlistName.toLowerCase())) {
         continue;
       }
@@ -442,14 +537,23 @@ export class ThemeRuntime {
       // Un nouvel événement remplace les blocs du même événement en cours.
       for (const b of target.blocks) {
         if (b.block.event === event) b.dead = true;
+        // Un événement « actif » interrompt le repos menuIdle du
+        // porteur (chez RetroFE, l'animation courante est remplacée) ;
+        // le repos se réarme ensuite via le tick.
+        if (event !== 'onMenuIdle' && event !== 'onIdle' && b.block.event === 'onMenuIdle') {
+          b.dead = true;
+        }
       }
       const state: BlockState = {
         block,
         setIndex: 0,
         elapsed: 0,
         steps: [],
-        loop: event === 'onIdle',
+        // Chez RetroFE, idle / menuIdle / attract sont les animations
+        // de repos du composant : elles bouclent tant que l'état dure.
+        loop: event === 'onIdle' || event === 'onMenuIdle' || event === 'onAttract',
         ownerMenuIndex,
+        ownerActive,
         dead: false,
       };
       this.beginSet(target, state);
@@ -459,15 +563,13 @@ export class ThemeRuntime {
 
   private startIdleLoops(): void {
     for (const el of this.elements) {
-      this.startBlocks(el, el.def.animations, 'onIdle', 0);
+      this.startBlocks(el, el.def.animations, 'onIdle', -1);
     }
     for (const m of this.menus) {
       m.menu.items.forEach((_itemDef, i) => {
-        const anims = this.slotAnimations(m, i);
-        const hasIdle = anims.some((a) => a.event === 'onIdle');
-        const hasMenuIdle = anims.some((a) => a.event === 'onMenuIdle');
-        // Fidélité format : onMenuIdle ne joue que si onIdle est vide.
-        if (hasIdle && !hasMenuIdle) this.startBlocks(m.slots[i], anims, 'onIdle', m.menu.menuIndex);
+        // Priorité du format : onIdle tourne s'il existe ; onMenuIdle
+        // n'est que le repli quand onIdle est vide (voir tick).
+        this.startBlocks(m.slots[i], this.slotAnimations(m, i), 'onIdle', m.menu.menuIndex);
       });
     }
   }
@@ -487,11 +589,13 @@ export class ThemeRuntime {
         continue;
       }
       if (!ANIMATABLE_NUMERIC.has(prop)) continue;
-      if (
-        step.menuIndexFilter &&
-        !matchMenuIndexFilter(step.menuIndexFilter, state.ownerMenuIndex, state.ownerMenuIndex)
-      ) {
-        continue;
+      if (step.menuIndexFilter) {
+        const sf = step.menuIndexFilter.trim().toLowerCase();
+        if (sf === 'i') {
+          if (!state.ownerActive) continue;
+        } else if (!matchMenuIndexFilter(step.menuIndexFilter, this.activeMenuGroup(), state.ownerMenuIndex)) {
+          continue;
+        }
       }
       const currentValue = this.readProp(target.current, prop);
       const basis =
@@ -656,9 +760,11 @@ export class ThemeRuntime {
     }
   }
 
-  /** Démarre l'animation de défilement des menus pour un déplacement relatif. */
+  /** Démarre l'animation de défilement des menus du groupe actif pour un déplacement relatif. */
   private startMenuScroll(delta: number): void {
+    const group = this.activeMenuGroup();
     for (const m of this.menus) {
+      if (m.menu.menuIndex !== group) continue;
       const perStep = Math.max(
         m.menu.minScrollTime,
         m.menu.scrollTime - m.menu.scrollAcceleration * (Math.abs(delta) - 1)
@@ -685,8 +791,8 @@ export class ThemeRuntime {
     this.selectedIndex = next;
     this.startMenuScroll(delta);
     this.dispatch('onMenuScroll');
-    this.dispatchToSelectedSlots('onHighlightExit');
-    this.dispatchToSelectedSlots('onHighlightEnter');
+    this.dispatchHighlight('onHighlightExit');
+    this.dispatchHighlight('onHighlightEnter');
     this.host.playSound('highlight');
     this.refreshReloadables();
   }
@@ -706,7 +812,9 @@ export class ThemeRuntime {
     // onMenuJumpEnter (état atteint).
     if (event === 'onMenuJumpEnter') this.dispatch('onMenuJumpExit');
     this.selectedIndex = ((index % len) + len) % len;
+    const group = this.activeMenuGroup();
     for (const m of this.menus) {
+      if (m.menu.menuIndex !== group) continue;
       m.displayIndex = this.selectedIndex;
       m.scrollAnim = null;
     }
@@ -780,8 +888,10 @@ export class ThemeRuntime {
         m.displayIndex = a.from + (a.to - a.from) * t;
         if (t >= 1) {
           // Normalise l'index d'affichage dans [0, len) en gardant la sélection.
-          const len = Math.max(1, this.collection.length);
-          m.displayIndex = ((this.selectedIndex % len) + len) % len;
+          const len = Math.max(1, m.boundItems?.length ?? this.collection.length);
+          const target =
+            m.menu.menuIndex === this.activeMenuGroup() ? this.selectedIndex : Math.round(a.to);
+          m.displayIndex = ((target % len) + len) % len;
           m.scrollAnim = null;
         }
       }
@@ -791,7 +901,7 @@ export class ThemeRuntime {
     const anyScrolling = this.menus.some((m) => m.scrollAnim !== null);
     if (this.entered && this.menuIdleArmed && !anyScrolling && idleFor > 0.6) {
       this.menuIdleArmed = false;
-      this.dispatch('onMenuIdle');
+      this.dispatchMenuIdle();
     }
     // Mode attract : machine à états du format.
     if (this.entered && !this.gameActive) {
@@ -878,8 +988,8 @@ export class ThemeRuntime {
       }
     }
     this.dispatch('onMenuScroll');
-    this.dispatchToSelectedSlots('onHighlightExit');
-    this.dispatchToSelectedSlots('onHighlightEnter');
+    this.dispatchHighlight('onHighlightExit');
+    this.dispatchHighlight('onHighlightEnter');
     this.refreshReloadables();
   }
 
@@ -914,18 +1024,12 @@ export class ThemeRuntime {
     this.attractPhaseTime += dt;
     switch (this.attractPhase) {
       case 'scroll': {
-        // Cadence : un pas quand le menu est au repos (fin de son
-        // animation de défilement), espacé du scrollTime du menu ;
-        // le mode fast resserre l'espacement (défilement accéléré).
+        // Cadence du format (AttractMode::update) : dès que le menu
+        // redevient au repos, le pas suivant part immédiatement — la
+        // salve est bornée par sa durée, pas par un espacement ajouté.
         const menuBusy = this.menus.some((m) => m.scrollAnim !== null);
         if (!menuBusy) {
-          this.attractStepAcc += dt;
-          const baseInterval = this.menus[0]?.menu.scrollTime ?? 0.28;
-          const stepInterval = cfg.fast ? Math.max(0.05, baseInterval / 4) : Math.max(0.05, baseInterval);
-          while (this.attractStepAcc >= stepInterval) {
-            this.attractStepAcc -= stepInterval;
-            this.attractScrollStep();
-          }
+          this.attractScrollStep();
         }
         if (this.attractPhaseTime >= this.attractBurstDuration) {
           this.attractCycles++;
@@ -1060,11 +1164,18 @@ export class ThemeRuntime {
     for (const el of this.elements) {
       if (el.def.kind !== 'reloadableScrollingText') continue;
       // Direction verticale : le texte défile sur sa hauteur dans la
-      // boîte (hauteur de l'élément, ou une ligne par défaut).
+      // boîte (hauteur de l'élément, ou une ligne par défaut). La boîte
+      // est bornée par maxWidth/maxHeight quand ils sont définis
+      // (ReloadableScrollingText borne par min(Width, MaxWidth)).
       const vertical = (el.def.props.direction ?? 'horizontal').toLowerCase() === 'vertical';
       const boxSize = vertical
-        ? el.current.height ?? (el.current.fontSize ?? 16) * 1.5
-        : el.current.width;
+        ? Math.min(
+            el.current.height ?? (el.current.fontSize ?? 16) * 1.5,
+            el.current.maxHeight ?? Number.POSITIVE_INFINITY
+          )
+        : el.current.width === undefined
+          ? el.current.maxWidth
+          : Math.min(el.current.width, el.current.maxWidth ?? Number.POSITIVE_INFINITY);
       const textSize = vertical ? el.scroll.textHeight : el.scroll.textWidth;
       if (boxSize === undefined || textSize <= boxSize) {
         el.current.scrollOffset = parseNumber(el.def.props.startPosition, 0);
@@ -1072,7 +1183,6 @@ export class ThemeRuntime {
         el.scroll.phaseTime = 0;
         continue;
       }
-      const overflow = textSize - boxSize;
       const startTime = parseNumber(el.def.props.startTime, 0);
       const endTime = parseNumber(el.def.props.endTime, 0);
       // scrollingSpeed est exprimé en pixels par seconde (documentation
@@ -1089,9 +1199,12 @@ export class ThemeRuntime {
           }
           break;
         case 'scrolling': {
+          // Le texte défile jusqu'à sa sortie COMPLÈTE de la boîte
+          // (décalage = -taille du texte), puis reste masqué pendant
+          // l'attente de fin (waitEndTime du format).
           const next = el.current.scrollOffset - speed * dt;
-          if (next <= -overflow) {
-            el.current.scrollOffset = -overflow;
+          if (next <= -textSize) {
+            el.current.scrollOffset = -textSize;
             el.scroll.phase = 'waitEnd';
             el.scroll.phaseTime = 0;
           } else {
@@ -1203,10 +1316,19 @@ export class ThemeRuntime {
       }
       nodes.push(node);
     });
-    // Items de menu : un nœud par emplacement défini et par voisin extrapolé proche.
+    // Items de menu : un nœud par emplacement défini et par voisin
+    // extrapolé proche, pour TOUS les menus — chacun dessine les items
+    // de la collection liée à sa profondeur (Page::draw de RetroFE
+    // parcourt tous les groupes ; un groupe jamais lié ne dessine rien).
+    // La clé suit l'item (stable au défilement : le DOM et les
+    // dimensions naturelles survivent au changement de position
+    // relative) ; un suffixe ne distingue que les doublons d'un même
+    // item dans une toute petite collection.
+    const usedKeys = new Set<string>();
     for (const m of this.menus) {
-      const len = this.collection.length;
-      if (len === 0) continue;
+      const items = m.boundItems;
+      if (!items || items.length === 0) continue;
+      const len = items.length;
       const rels = new Set<number>();
       for (const s of m.slots) rels.add(s.relativeIndex);
       // Voisins immédiats hors définitions, pour la continuité du défilement.
@@ -1217,15 +1339,23 @@ export class ThemeRuntime {
       for (const rel of rels) {
         const itemIndex = Math.round(m.displayIndex) + rel;
         const wrapped = ((itemIndex % len) + len) % len;
-        const item = this.collection[wrapped];
+        const item = items[wrapped];
         const exactFloat = itemIndex - m.displayIndex;
         const props = m.scrollAnim
           ? this.interpolatedSlotProps(m, exactFloat)
           : this.slotPropsFor(m, rel);
-        const media = this.host.resolveMenuItemMedia(m.menu, item);
+        let nodeKey = `menu-${m.ordinal}-${item.id}`;
+        if (usedKeys.has(nodeKey)) nodeKey = `${nodeKey}-${rel}`;
+        usedKeys.add(nodeKey);
+        let media = this.host.resolveMenuItemMedia(m.menu, item, this.failedMedia.get(nodeKey));
+        // Repli texte du format : seulement si le <menu> déclare
+        // textFallback ; le texte est le titre de l'item.
+        if (!media && m.menu.textFallback) {
+          media = { kind: 'text', text: item.metadata.title ?? item.name };
+        }
         const slot = m.slots.find((s) => s.relativeIndex === rel);
         nodes.push({
-          key: `menu-${m.ordinal}-${rel}-${item.id}`,
+          key: nodeKey,
           kind: 'menuItem',
           props,
           media,

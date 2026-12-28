@@ -22,6 +22,7 @@ import { ThemeMediaResolver, canonicalTextType } from '../theme-engine/mediaReso
 import {
   aspectRatioString,
   attractConfigFromConf,
+  attractCyclePlaylistOnlyFromConf,
   cyclePlaylistsFromConf,
   fixedResLayoutsFromConf,
   layoutFileCandidates,
@@ -49,6 +50,7 @@ import {
   systemOfItem,
 } from '../theme-engine/collectionsProvider';
 import { collectionFolderCandidates } from '../theme-engine/aliases';
+import { effectiveMediaSize } from '../theme-engine/sizing';
 
 interface RetroFEThemeViewProps {
   games: Game[];
@@ -147,6 +149,8 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
   const launchedRef = useRef(false);
   const loadStartedRef = useRef(false);
   const videoTokensRef = useRef(new Map<string, number>());
+  // Nombre de lectures terminées par vidéo fixe (numLoops du format).
+  const videoPlaysRef = useRef(new Map<string, number>());
   // Largeurs de texte déjà rapportées au runtime (textes défilants).
   const textWidthsRef = useRef(new Map<string, number>());
   // Textes lus depuis des fichiers (types story…), indexés par type.
@@ -178,8 +182,6 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
   const publishSecondScreenRef = useRef<() => void>(() => {});
   // Dimensions naturelles des médias (pour reflet/container sans taille explicite).
   const [naturalDims, setNaturalDims] = useState<Record<string, { w: number; h: number }>>({});
-  // Items de menu dont l'image a échoué : repli sur le nom en texte.
-  const [failedMediaKeys, setFailedMediaKeys] = useState<ReadonlySet<string>>(new Set());
 
   const themeBase = formatTauriMediaUrl(`themes/${themeName}/`);
 
@@ -298,8 +300,10 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       const rt = runtimeRef.current;
       if (!rt) return;
       const { items, name } = currentItems();
-      rt.setCollection(items, name, { keepSelection });
+      // La profondeur doit être à jour AVANT la liaison : setCollection
+      // lie la collection au groupe de menus de la profondeur courante.
       rt.menuDepth = navRef.current.level;
+      rt.setCollection(items, name, { keepSelection });
       syncHud();
     },
     [currentItems, syncHud]
@@ -743,8 +747,11 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
             item: EngineItem | null,
             opts?: { failedUrls?: string[] }
           ) => resolver.resolveReloadable(el, item, opts),
-          resolveMenuItemMedia: (menu: Parameters<ThemeMediaResolver['resolveMenuItemMedia']>[0], item: EngineItem) =>
-            resolver.resolveMenuItemMedia(menu, item),
+          resolveMenuItemMedia: (
+            menu: Parameters<ThemeMediaResolver['resolveMenuItemMedia']>[0],
+            item: EngineItem,
+            failedUrls?: string[]
+          ) => resolver.resolveMenuItemMedia(menu, item, { failedUrls }),
           playSound,
           getStatusText: () => statusRef.current,
           onAttractCyclePlaylist: () => {
@@ -953,7 +960,13 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       const nav = navRef.current;
       if (!rt || nav.level !== 2 || !nav.systemId) return;
       let defs = allPlaylistDefs();
-      const cycleNames = cyclePlaylistsFromConf(settingsRef.current);
+      // La restriction à la liste cyclePlaylist s'applique au parcours
+      // manuel ; pour l'attract, seulement si attractModeCyclePlaylist
+      // est vrai (défaut false : l'attract parcourt toutes les playlists).
+      const cycleNames =
+        !forAttract || attractCyclePlaylistOnlyFromConf(settingsRef.current)
+          ? cyclePlaylistsFromConf(settingsRef.current)
+          : undefined;
       if (cycleNames) {
         // L'ordre de parcours est celui déclaré par cyclePlaylist.
         const ordered: typeof defs = [];
@@ -1334,8 +1347,10 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
    */
   const effSize = (node: RenderNode): { w?: number; h?: number } => {
     const p = node.props;
-    if (node.kind === 'menuItem') return { w: p.width, h: p.height };
     const nat = naturalDims[node.key];
+    const eff = effectiveMediaSize(p, nat);
+    if (eff) return { w: eff.w, h: eff.h };
+    if (node.kind === 'menuItem') return { w: p.width, h: p.height };
     const w =
       p.width ?? (p.height !== undefined && nat ? (p.height * nat.w) / nat.h : nat?.w);
     const h =
@@ -1359,8 +1374,9 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
    * `reflectionDistance`, alpha multiplié par `reflectionAlpha`) et du
    * conteneur de rognage (`container*` : rectangle en coordonnées du
    * layout, appliqué en clip-path à l'ensemble élément + reflets).
-   * Limites notées : l'angle de rotation n'est pas appliqué aux
-   * reflets ; le reflet d'une vidéo est une copie muette (pas de
+   * L'angle de rotation est appliqué aux reflets comme chez RetroFE
+   * (rendu pivoté autour du centre du rectangle du reflet, flip inclus).
+   * Limite notée : le reflet d'une vidéo est une copie muette (pas de
    * seconde piste audio).
    */
   const renderNode = (node: RenderNode): React.ReactNode => {
@@ -1384,6 +1400,10 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
           ...baseStyle,
           opacity: p.alpha * p.reflectionAlpha,
           clipPath: undefined,
+          // Les bornes min de l'élément ne s'appliquent pas au reflet
+          // (sa taille est h * reflectionScale, comme chez RetroFE).
+          minWidth: undefined,
+          minHeight: undefined,
         };
         if (dir === 'bottom' || dir === 'top') {
           const rh = h * p.reflectionScale;
@@ -1393,7 +1413,7 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
           style.top = visualTop + fy * rh;
           style.width = w;
           style.height = rh;
-          style.transform = `translate(${-fx * 100}%, ${-fy * 100}%) scaleY(-1)`;
+          style.transform = `translate(${-fx * 100}%, ${-fy * 100}%) rotate(${p.angle}deg) scaleY(-1)`;
         } else {
           const rw = w * p.reflectionScale;
           const visualLeft =
@@ -1402,7 +1422,7 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
           style.top = p.y + p.yOffset;
           style.width = rw;
           style.height = h;
-          style.transform = `translate(${-fx * 100}%, ${-fy * 100}%) scaleX(-1)`;
+          style.transform = `translate(${-fx * 100}%, ${-fy * 100}%) rotate(${p.angle}deg) scaleX(-1)`;
         }
         const extra: Record<string, unknown> = { key: `${node.key}-refl-${dir}`, style };
         // Le reflet d'une vidéo est muet (pas de piste audio doublée).
@@ -1412,16 +1432,21 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
     }
     let content: React.ReactNode =
       reflections.length > 0 ? (
+        // Chez RetroFE, le composant est dessiné puis ses reflets
+        // PAR-DESSUS (SDL::renderCopy enchaîne élément puis reflets).
         <React.Fragment key={node.key}>
-          {reflections}
           {main}
+          {reflections}
         </React.Fragment>
       ) : (
         main
       );
-    // Conteneur de rognage : la sentinelle « pas de rognage » est une
-    // dimension négative ; 0 rogne entièrement l'élément.
-    if (p.containerWidth >= 0 && p.containerHeight >= 0 && layout) {
+    // Conteneur de rognage : actif seulement si les deux dimensions
+    // sont strictement positives (SDL::renderCopy) ; la sentinelle
+    // « pas de rognage » est une dimension négative ou nulle. Le
+    // wrapper porte le zIndex du nœud : clip-path crée un contexte
+    // d'empilement, sans quoi la couche du nœud serait perdue.
+    if (p.containerWidth > 0 && p.containerHeight > 0 && layout) {
       const insetTop = Math.max(0, p.containerY);
       const insetLeft = Math.max(0, p.containerX);
       const insetRight = Math.max(0, layout.width - (p.containerX + p.containerWidth));
@@ -1432,6 +1457,7 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
           style={{
             position: 'absolute',
             inset: 0,
+            zIndex: p.layer,
             clipPath: `inset(${insetTop}px ${insetRight}px ${insetBottom}px ${insetLeft}px)`,
             pointerEvents: 'none',
           }}
@@ -1466,10 +1492,18 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       const bg = parseThemeColor(p.backgroundColor);
       if (bg) {
         // backgroundAlpha module l'opacité du fond (couleurs 6 chiffres).
+        // Défaut du format (ViewInfo) : BackgroundAlpha = 0 — un fond
+        // déclaré sans backgroundAlpha est invisible tant qu'une
+        // animation ne le relève pas.
         const hex6 = /^#([0-9a-fA-F]{6})$/.exec(bg);
-        if (hex6 && p.backgroundAlpha !== undefined && p.backgroundAlpha < 1) {
-          const n = parseInt(hex6[1], 16);
-          style.backgroundColor = `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${p.backgroundAlpha})`;
+        if (hex6) {
+          const bgAlpha = p.backgroundAlpha ?? 0;
+          if (bgAlpha < 1) {
+            const n = parseInt(hex6[1], 16);
+            style.backgroundColor = `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${bgAlpha})`;
+          } else {
+            style.backgroundColor = bg;
+          }
         } else {
           style.backgroundColor = bg;
         }
@@ -1482,6 +1516,9 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       fontSize: p.fontSize ?? layout?.loadFontSize ?? 32,
       color: parseThemeColor(node.fontColor) ?? '#ffffff',
       whiteSpace: 'nowrap',
+      // RetroFE tronque les glyphes à la largeur de la boîte
+      // (Text::draw s'arrête à imageMaxWidth) : pas de débordement.
+      overflow: 'hidden',
       display: 'flex',
       alignItems: 'center',
       justifyContent: fx === 0.5 ? 'center' : fx === 1 ? 'flex-end' : 'flex-start',
@@ -1594,18 +1631,10 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       target.dataset.fb = '1';
       target.src = resolver.themeBaseAssetUrl(rawRel);
     };
-    if (!media || (node.kind === 'menuItem' && media.kind === 'image' && failedMediaKeys.has(node.key))) {
-      if (node.kind === 'menuItem') {
-        // Repli texte : aucun artwork affichable pour cet item, on affiche son nom.
-        return (
-          <div
-            key={node.key}
-            style={{ ...textStyle, fontSize: p.fontSize ?? 35, overflow: 'hidden' }}
-          >
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{node.itemName ?? ''}</span>
-          </div>
-        );
-      }
+    if (!media) {
+      // Aucun média résolu : rien n'est dessiné. Le repli texte des
+      // items de menu est décidé par le runtime (attribut textFallback
+      // du <menu>, sémantique du format) et arrive ici en média texte.
       return null;
     }
     if (media.kind === 'text') {
@@ -1632,7 +1661,18 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       );
     }
     if (media.kind === 'video') {
-      const loop = node.numLoops === undefined ? true : node.numLoops !== 1;
+      // numLoops du format : pour une <video> fixe, PageBuilder fixe
+      // numLoops = 1 par défaut (lecture unique) et N = N lectures
+      // (0 = boucle infinie). Pour les médias rechargeables et les
+      // items de menu, le défaut du format est la boucle (videoLoop).
+      const isFixedVideo = node.kind === 'video';
+      const totalPlays = node.numLoops ?? 1;
+      const loop = isFixedVideo
+        ? totalPlays === 0
+        : node.numLoops === undefined
+          ? true
+          : node.numLoops !== 1;
+      const eff = effectiveMediaSize(p, naturalDims[node.key]);
       return (
         <video
           key={node.key}
@@ -1641,8 +1681,18 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
           loop={loop}
           muted={p.volume === 0}
           playsInline
+          onEnded={(e) => {
+            if (!isFixedVideo || loop) return;
+            const plays = (videoPlaysRef.current.get(node.key) ?? 0) + 1;
+            videoPlaysRef.current.set(node.key, plays);
+            if (plays < totalPlays) {
+              e.currentTarget.currentTime = 0;
+              void e.currentTarget.play().catch(() => undefined);
+            }
+          }}
           onError={(e) => {
-            if (node.kind === 'reloadableVideo') {
+            if (node.kind === 'reloadableVideo' || node.kind === 'menuItem') {
+              // Échec : le runtime réessaie la chaîne (repli image…).
               activeRuntime()?.reportMediaError(node.key, media.url);
             } else {
               fixedAssetFallback(e.currentTarget);
@@ -1665,13 +1715,20 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
               }
             }
           }}
-          style={{ ...style, objectFit: p.width !== undefined && p.height !== undefined ? 'fill' : 'contain' }}
+          style={{
+            ...style,
+            ...(eff
+              ? { width: eff.w, height: eff.h, maxWidth: undefined, maxHeight: undefined, minWidth: undefined, minHeight: undefined }
+              : {}),
+            objectFit: eff || (p.width !== undefined && p.height !== undefined) ? 'fill' : 'contain',
+          }}
         />
       );
     }
     // GIF et WebP animés : le DOM les joue nativement. La clé du nœud est
     // stable et le `src` ne change qu'avec le média : les re-rendus de la
     // boucle rAF ne redémarrent donc pas l'animation de l'image.
+    const eff = effectiveMediaSize(p, naturalDims[node.key]);
     return (
       <img
         key={node.key}
@@ -1682,16 +1739,9 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
           noteNaturalDims(node.key, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight);
         }}
         onError={(e) => {
-          if (node.kind === 'menuItem') {
-            setFailedMediaKeys((prev) => {
-              if (prev.has(node.key)) return prev;
-              const next = new Set(prev);
-              next.add(node.key);
-              return next;
-            });
-          } else if (node.kind === 'reloadableImage' || node.kind === 'reloadableVideo' || node.kind === 'reloadableAudio') {
-            // Média rechargeable en échec : le runtime repasse par les
-            // replis du format (imageType, générique, default.png).
+          if (node.kind === 'menuItem' || node.kind === 'reloadableImage' || node.kind === 'reloadableVideo' || node.kind === 'reloadableAudio') {
+            // Média en échec : le runtime repasse par les replis du
+            // format (imageType, générique, default.png, texte).
             activeRuntime()?.reportMediaError(node.key, media.url);
           } else if (rawRel) {
             fixedAssetFallback(e.currentTarget);
@@ -1699,7 +1749,13 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
             (e.currentTarget as HTMLImageElement).style.display = 'none';
           }
         }}
-        style={{ ...style, objectFit: p.width !== undefined && p.height !== undefined ? 'fill' : 'contain' }}
+        style={{
+          ...style,
+          ...(eff
+            ? { width: eff.w, height: eff.h, maxWidth: undefined, maxHeight: undefined, minWidth: undefined, minHeight: undefined }
+            : {}),
+          objectFit: eff || (p.width !== undefined && p.height !== undefined) ? 'fill' : 'contain',
+        }}
       />
     );
   };
@@ -1724,7 +1780,12 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
     );
   }
 
-  const scale = layout ? Math.min(viewport.w / layout.width, viewport.h / layout.height) : 1;
+  // Mise à l'échelle du format : RetroFE étire le layout sur la
+  // fenêtre avec des facteurs X et Y indépendants (SDL::renderCopy :
+  // scaleX = windowWidth/layoutWidth, scaleY = windowHeight/
+  // layoutHeight) — pas de letterbox.
+  const scaleX = layout ? viewport.w / layout.width : 1;
+  const scaleY = layout ? viewport.h / layout.height : 1;
 
   return (
     <div className="fixed inset-0 bg-black overflow-hidden select-none z-40" onClick={() => phase === 'splash' && endSplash()}>
@@ -1736,7 +1797,7 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
             top: '50%',
             width: layout.width,
             height: layout.height,
-            transform: `translate(-50%, -50%) scale(${scale})`,
+            transform: `translate(-50%, -50%) scale(${scaleX}, ${scaleY})`,
             transformOrigin: 'center',
           }}
         >

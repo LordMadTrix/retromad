@@ -71,6 +71,15 @@ export function attractConfigFromConf(conf: Record<string, string>): Partial<Att
 }
 
 /** Liste `cyclePlaylist` (noms séparés par des virgules), ou undefined. */
+/**
+ * `attractModeCyclePlaylist` (défaut false chez RetroFE) : si vrai, le
+ * mode attract ne parcourt que les playlists de la liste
+ * `cyclePlaylist` ; si faux, il parcourt toutes les playlists.
+ */
+export function attractCyclePlaylistOnlyFromConf(conf: Record<string, string>): boolean {
+  return confBool(conf, 'attractModeCyclePlaylist') ?? false;
+}
+
 export function cyclePlaylistsFromConf(conf: Record<string, string>): string[] | undefined {
   const v = conf['cyclePlaylist'];
   if (!v) return undefined;

@@ -249,7 +249,9 @@ function parseMenu(node: XmlNode, warnings: string[]): MenuDef {
     props: { ...it.attrs },
     animations: parseAnimations(it),
   }));
-  const menuType = attrs.type ?? 'custom';
+  // Défaut du format (PageBuilder::buildMenu) : un <menu> sans
+  // attribut type est un menu « vertical ».
+  const menuType = attrs.type ?? 'vertical';
   if (rawItems.length === 0 && menuType === 'custom') {
     warnings.push('Menu custom sans aucun <item> : navigation impossible.');
   }
@@ -275,7 +277,10 @@ function parseMenu(node: XmlNode, warnings: string[]): MenuDef {
     }
   }
   return {
-    menuIndex: parseNumber(attrs.menuIndex, 0),
+    // L'index de groupe est attribué par parseLayout (ordre du fichier) ;
+    // 0 n'est qu'une valeur d'attente ici.
+    menuIndex: 0,
+    textFallback: ['true', 'yes'].includes((attrs.textFallback ?? '').trim().toLowerCase()),
     type: menuType,
     orientation:
       attrs.orientation === 'vertical' || attrs.orientation === 'horizontal'
@@ -340,6 +345,10 @@ export function parseLayout(xml: string): ThemeLayout {
       sounds: {},
       warnings,
     };
+    // Groupes de menus (sémantique PageBuilder) : un menu SANS attribut
+    // menuIndex est ajouté au groupe SUIVANT (append), un menuIndex
+    // explicite désigne son groupe et fait avancer le compteur.
+    let nextMenuGroup = 0;
     for (const child of layoutNode.children) {
       if (child.tag === 'sound') {
         const type = child.attrs.type;
@@ -357,7 +366,17 @@ export function parseLayout(xml: string): ThemeLayout {
         animations: parseAnimations(child),
         textContent: child.text.trim() !== '' ? child.text.trim() : undefined,
       };
-      if (child.tag === 'menu') el.menu = parseMenu(child, warnings);
+      if (child.tag === 'menu') {
+        el.menu = parseMenu(child, warnings);
+        const rawIndex = child.attrs.menuIndex;
+        if (rawIndex !== undefined && rawIndex !== '') {
+          el.menu.menuIndex = parseNumber(rawIndex, nextMenuGroup);
+          nextMenuGroup = Math.max(nextMenuGroup, el.menu.menuIndex + 1);
+        } else {
+          el.menu.menuIndex = nextMenuGroup;
+          nextMenuGroup += 1;
+        }
+      }
       layout.elements.push(el);
     }
     return layout;

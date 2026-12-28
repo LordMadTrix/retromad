@@ -65,6 +65,11 @@ export interface MenuItemDef {
 /** Définition d'un `<menu>`. */
 export interface MenuDef {
   menuIndex: number;
+  /**
+   * Attribut `textFallback` du `<menu>` : si vrai, un item sans média
+   * résolu est dessiné en texte (son titre). Sinon, rien n'est dessiné.
+   */
+  textFallback: boolean;
   /** `custom` (V1) ou `vertical` (V2). */
   type: string;
   orientation: 'horizontal' | 'vertical';

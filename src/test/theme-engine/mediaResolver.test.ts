@@ -606,3 +606,32 @@ describe('mediaResolver — V3 (alias, vidéo étendue, hiscores)', () => {
     });
   });
 });
+
+describe('finition — affixes et casse du format (D5.1/D5.3)', () => {
+  const resolver = new ThemeMediaResolver(() => ctx);
+  it('pluralPrefix s’applique aux textes non numériques ; « 0 » prend singlePrefix + pluralPostfix', () => {
+    const el = parseLayout(
+      '<layout><reloadableText type="manufacturer" singlePrefix="[" pluralPrefix="Maker : " singlePostfix="]" pluralPostfix=" !"/></layout>'
+    ).elements[0];
+    expect(resolver.resolveReloadable(el, item)).toEqual({ kind: 'text', text: 'Maker : Square !' });
+    const zero = parseLayout(
+      '<layout><reloadableText type="playcount" singlePrefix="[" pluralPrefix="P:" singlePostfix="]" pluralPostfix="!"/></layout>'
+    ).elements[0];
+    const noPlays = { ...item, metadata: { ...item.metadata, playCount: '0' } };
+    expect(resolver.resolveReloadable(zero, noPlays)).toEqual({ kind: 'text', text: '[0!' });
+  });
+
+  it('textFormat uppercase / lowercase transforme la chaîne composée', () => {
+    const up = parseLayout('<layout><reloadableText type="manufacturer" textFormat="uppercase"/></layout>').elements[0];
+    expect(resolver.resolveReloadable(up, item)).toEqual({ kind: 'text', text: 'SQUARE' });
+    const low = parseLayout('<layout><reloadableText type="manufacturer" textFormat="lowercase"/></layout>').elements[0];
+    expect(resolver.resolveReloadable(low, item)).toEqual({ kind: 'text', text: 'square' });
+  });
+
+  it('collectionIndexSize sans espaces : « 1/10 »', () => {
+    const el = parseLayout('<layout><reloadableText type="collectionIndexSize"/></layout>').elements[0];
+    const out = resolver.resolveReloadable(el, item);
+    expect(out?.kind).toBe('text');
+    expect(out && out.kind === 'text' ? out.text : '').toMatch(/^\d+\/\d+$/);
+  });
+});
