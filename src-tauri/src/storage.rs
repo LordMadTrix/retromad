@@ -185,6 +185,8 @@ impl StorageService {
             kiosk_pin: "0000".to_string(),
             kiosk_fullscreen: true,
             kiosk_only_favorites: false,
+            theme_engine_enabled: None,
+            theme_engine_name: None,
             kiosk_widgets: None,
             kiosk_hidden_companies: None,
             kiosk_hidden_systems: None,

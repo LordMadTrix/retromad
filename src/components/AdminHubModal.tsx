@@ -2200,6 +2200,41 @@ export const AdminHubModal: React.FC<AdminHubModalProps> = ({
                       className="w-4 h-4 accent-cyan-400 rounded cursor-pointer"
                     />
                   </div>
+
+                  <div className="pt-3 mt-1 border-t border-slate-800 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <span className="text-xs font-bold text-white block">Moteur de thèmes RetroFE (Borne)</span>
+                        <span className="text-[11px] text-slate-400 block">
+                          Remplace l'écran de la borne par un thème au format RetroFE / CoinOPS.
+                          Désactivé = vue kiosque classique de RetroMad.
+                        </span>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={!!formSettings.themeEngineEnabled}
+                        onChange={(e) => setFormSettings({ ...formSettings, themeEngineEnabled: e.target.checked })}
+                        className="w-4 h-4 accent-cyan-400 rounded cursor-pointer"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-slate-300 uppercase tracking-wider">
+                        Nom du thème RetroFE
+                      </label>
+                      <input
+                        type="text"
+                        value={formSettings.themeEngineName ?? 'Arcades'}
+                        onChange={(e) => setFormSettings({ ...formSettings, themeEngineName: e.target.value })}
+                        placeholder="Arcades"
+                        className="w-64 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-400"
+                      />
+                      <span className="text-[10px] text-slate-500 block">
+                        Dossier du thème : données de l'application, sous-dossier
+                        <code className="text-slate-300"> themes/&lt;nom&gt;/ </code>
+                        (fichiers layout.xml, splash.xml, images, video, sounds, fonts).
+                      </span>
+                    </div>
+                  </div>
                 </div>
 
                 <button

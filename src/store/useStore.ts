@@ -191,6 +191,8 @@ interface AppSettings {
   kioskPin: string;
   kioskFullscreen: boolean;
   kioskOnlyFavorites: boolean;
+  themeEngineEnabled?: boolean;
+  themeEngineName?: string;
   kioskWidgets?: Record<string, boolean | string>;
   kioskHiddenCompanies?: string[];
   kioskHiddenSystems?: string[];
@@ -328,6 +330,8 @@ export const useStore = create<RetroMadState>()(
         kioskPin: '0000',
         kioskFullscreen: true,
         kioskOnlyFavorites: false,
+        themeEngineEnabled: false,
+        themeEngineName: 'Arcades',
         kioskWidgets: {},
         kioskHiddenCompanies: [],
         kioskHiddenSystems: [],

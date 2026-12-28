@@ -1,0 +1,144 @@
+import { describe, it, expect } from 'vitest';
+import { parseLayout } from '../../theme-engine/parser';
+// Le vrai thème de référence « Arcades » (dépôt RetroFE) : ses erreurs de
+// balises réelles sont le cas de test de tolérance du parseur.
+import arcadesLayoutXml from './fixtures/arcades-layout.xml?raw';
+import arcadesSplashXml from './fixtures/arcades-splash.xml?raw';
+
+describe('parseur tolérant — thème Arcades (layout.xml)', () => {
+  const layout = parseLayout(arcadesLayoutXml as string);
+
+  it('lit la scène virtuelle et la police par défaut', () => {
+    expect(layout.width).toBe(1920);
+    expect(layout.height).toBe(1080);
+    expect(layout.font).toBe('fonts/standard.ttf');
+    expect(layout.loadFontSize).toBe(32);
+  });
+
+  it('collecte les 4 sons d’interface', () => {
+    expect(Object.keys(layout.sounds).sort()).toEqual(['highlight', 'load', 'select', 'unload']);
+    expect(layout.sounds.load).toBe('sounds/load.wav');
+  });
+
+  it('compte les éléments par nature', () => {
+    const byKind = new Map<string, number>();
+    for (const el of layout.elements) byKind.set(el.kind, (byKind.get(el.kind) ?? 0) + 1);
+    expect(byKind.get('image')).toBe(13);
+    expect(byKind.get('video')).toBe(1);
+    expect(byKind.get('menu')).toBe(3);
+    expect(byKind.get('reloadableImage')).toBe(7);
+    expect(byKind.get('reloadableText')).toBe(2);
+    expect(byKind.get('text')).toBe(1);
+    expect(layout.elements).toHaveLength(27);
+  });
+
+  it('tolère les fermetures incohérentes (reloadableText fermé par </text>)', () => {
+    const texts = layout.elements.filter((e) => e.kind === 'reloadableText');
+    expect(texts.map((t) => t.props.type)).toEqual(['collectionSize', 'collectionIndex']);
+    // Le texte fixe « | » séparateur est bien un élément distinct
+    const fixed = layout.elements.find((e) => e.kind === 'text');
+    expect(fixed?.props.value).toBe('|');
+    expect(layout.warnings.length).toBeGreaterThan(0);
+  });
+
+  it('tolère la fermeture </onMenuJumpScroll> sur le bloc onMenuScroll du menu vidéo', () => {
+    const videoMenu = layout.elements.find((e) => e.kind === 'menu' && e.menu?.videoType === 'video');
+    expect(videoMenu).toBeDefined();
+    const selected = videoMenu!.menu!.items.find((i) => i.selected);
+    const events = selected!.animations.map((a) => a.event);
+    expect(events).toContain('onMenuScroll');
+    expect(events).toContain('onGameEnter');
+    expect(events).toContain('onMenuIdle');
+  });
+
+  it('menus : structure et indices relatifs', () => {
+    const menus = layout.elements.filter((e) => e.kind === 'menu').map((e) => e.menu!);
+    expect(menus.map((m) => m.items.length)).toEqual([3, 3, 9]);
+    const side = menus[2];
+    expect(side.items.map((i) => i.relativeIndex)).toEqual([-4, -3, -2, -1, 0, 1, 2, 3, 4]);
+    expect(side.items.find((i) => i.selected)?.relativeIndex).toBe(0);
+    const main = menus[0];
+    expect(main.scrollTime).toBeCloseTo(0.24);
+    expect(main.itemDefaults.width).toBe('1980');
+  });
+
+  it('filtre playlist porté par <animate> (images Ryu)', () => {
+    const ryu = layout.elements.find((e) => e.props.src === 'images/ryu.png');
+    expect(ryu).toBeDefined();
+    const onEnter = ryu!.animations.find((a) => a.event === 'onEnter');
+    expect(onEnter).toBeDefined();
+    const step = onEnter!.sets[0].steps[0];
+    expect(step.type).toBe('alpha');
+    expect(step.playlistFilter).toContain('street fighter');
+  });
+
+  it('attribut mal casé conservé tel quel (maxheight ignoré, pas corrigé)', () => {
+    const fav = layout.elements.find(
+      (e) => e.kind === 'reloadableImage' && e.props.type === 'isFavorite'
+    );
+    expect(fav?.props.maxheight).toBe('20');
+    expect(fav?.props.maxHeight).toBeUndefined();
+  });
+
+  it('ne jette jamais, même sur un document vide ou cassé', () => {
+    expect(() => parseLayout('')).not.toThrow();
+    expect(() => parseLayout('<layout><image src="x.png"')).not.toThrow();
+    expect(parseLayout('').elements).toEqual([]);
+  });
+
+  it('balise ouvrante non fermée avant la suivante : pas de boucle infinie (audit E2)', () => {
+    const l = parseLayout('<layout width="800" height="600"><image src="a.png"\n<image src="b.png"/></layout>');
+    expect(l.elements.map((e) => e.props.src)).toEqual(['a.png', 'b.png']);
+  });
+
+  it('valeur non quotée avec chemin conservée entière (audit E3)', () => {
+    const l = parseLayout('<layout><image src=images/ryu.png/></layout>');
+    expect(l.elements[0].props.src).toBe('images/ryu.png');
+  });
+
+  it('fermeture incohérente : seul l’élément courant est fermé (audit E1)', () => {
+    const l = parseLayout(
+      '<layout><menu type="custom"><item selected="true">' +
+        '<onEnter><set duration="0.1"><animate type="alpha" to="1"/></set></item>' +
+        '<onExit><set duration="0.1"><animate type="alpha" to="0"/></set></onExit>' +
+        '</item></menu></layout>'
+    );
+    const menu = l.elements[0].menu!;
+    // </item> a fermé <onEnter> : <onExit> reste enfant de l'item, pas du menu.
+    expect(menu.items[0].animations.map((a) => a.event)).toContain('onExit');
+  });
+
+  it('plusieurs selected="true" : le dernier gagne (audit E12)', () => {
+    const l = parseLayout(
+      '<layout><menu type="custom"><item selected="true" xOffset="-100"/><item selected="true" xOffset="0"/></menu></layout>'
+    );
+    const items = l.elements[0].menu!.items;
+    expect(items.find((i) => i.selected)?.relativeIndex).toBe(0);
+    expect(items.map((i) => i.relativeIndex)).toEqual([-1, 0]);
+  });
+
+  it('animations de <itemDefaults> conservées (audit E10)', () => {
+    const l = parseLayout(
+      '<layout><menu type="custom"><itemDefaults x="center">' +
+        '<onGameEnter><set duration="0.5"><animate type="alpha" to="0"/></set></onGameEnter>' +
+        '</itemDefaults><item selected="true"/></menu></layout>'
+    );
+    const menu = l.elements[0].menu!;
+    expect(menu.itemDefaultsAnimations.map((a) => a.event)).toEqual(['onGameEnter']);
+  });
+});
+
+describe('parseur tolérant — splash.xml d’Arcades', () => {
+  const splash = parseLayout(arcadesSplashXml as string);
+
+  it('parse malgré </reloadableVideo> fermant <video> et les attributs collés', () => {
+    expect(splash.elements).toHaveLength(6);
+    const video = splash.elements.find((e) => e.kind === 'video');
+    expect(video?.props.src).toBe('video/Intro.mp4');
+    const onIdle = video!.animations.find((a) => a.event === 'onIdle');
+    expect(onIdle?.sets).toHaveLength(4);
+    const fires = splash.elements.filter((e) => e.props.src === 'images/Fire.png');
+    expect(fires).toHaveLength(2);
+    expect(fires[0].props.width).toBe('100');
+  });
+});

@@ -198,6 +198,10 @@ export interface AppSettings {
   kioskPin: string;
   kioskFullscreen: boolean;
   kioskOnlyFavorites: boolean;
+  /** Moteur de thèmes RetroFE (couche 3) : activé explicitement, sinon vue kiosque classique. */
+  themeEngineEnabled?: boolean;
+  /** Nom du thème RetroFE à charger (dossier themes/<nom> des données de l'application). */
+  themeEngineName?: string;
   kioskWidgets?: Record<string, boolean | string>;
   kioskHiddenCompanies?: string[];
   kioskHiddenSystems?: string[];

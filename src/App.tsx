@@ -4,6 +4,7 @@ import { Navigation, NavTab } from './components/Navigation';
 import { SystemSelector } from './components/SystemSelector';
 import { GameGrid } from './components/GameGrid';
 import { KioskArcadeView } from './components/KioskArcadeView';
+import { RetroFEThemeView } from './components/RetroFEThemeView';
 import { useGamepad } from './hooks/useGamepad';
 import { usePhoneGamepad } from './hooks/usePhoneGamepad';
 import { useAudio } from './hooks/useAudio';
@@ -306,6 +307,8 @@ export const App: React.FC = () => {
     kioskPin: '0000',
     kioskFullscreen: true,
     kioskOnlyFavorites: false,
+    themeEngineEnabled: false,
+    themeEngineName: 'Arcades',
     kioskWidgets: {},
     kioskHiddenCompanies: [],
     kioskHiddenSystems: [],
@@ -1669,6 +1672,25 @@ export const App: React.FC = () => {
       )}
 
       {isKioskMode ? (
+        settings.themeEngineEnabled ? (
+          <RetroFEThemeView
+            games={games}
+            systems={systems}
+            companies={companies}
+            themeName={settings.themeEngineName || 'Arcades'}
+            onLaunchGame={handleLaunchGame}
+            onToggleFavorite={handleToggleFavorite}
+            onUnlockAdmin={() => {
+              playSelect();
+              setIsSettingsOpen(true);
+            }}
+            soundEnabled={settings.soundEnabled}
+            soundVolume={settings.soundVolume ?? 0.8}
+            hiddenCompanyIds={settings.kioskHiddenCompanies ?? []}
+            hiddenSystemIds={settings.kioskHiddenSystems ?? []}
+            companyOrder={settings.kioskCompanyOrder ?? []}
+          />
+        ) : (
         <KioskArcadeView
           games={visibleGames}
           systems={systems}
@@ -1745,6 +1767,7 @@ export const App: React.FC = () => {
           onReloadGames={handleScanRoms}
           onEnterKiosk={handleEnterKiosk}
         />
+        )
       ) : (
         <>
           {/* Barre de navigation principale */}
