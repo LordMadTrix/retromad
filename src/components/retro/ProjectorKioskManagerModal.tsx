@@ -30,7 +30,6 @@ export interface ProjectorSettings {
   brightness: number; // 80 to 120%
   contrast: number; // 90 to 140%
   marqueeText: string;
-  autoAttractOnProjector: boolean;
   dualControlMode: boolean; // PC controls, Projector displays
 }
 
@@ -43,7 +42,6 @@ const DEFAULT_SETTINGS: ProjectorSettings = {
   brightness: 105,
   contrast: 115,
   marqueeText: 'SALLE D\'ARCADE RÉTROMAD • GRAND ÉCRAN',
-  autoAttractOnProjector: true,
   dualControlMode: true,
 };
 
@@ -305,7 +303,7 @@ export const ProjectorKioskManagerModal: React.FC<ProjectorKioskManagerModalProp
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-400 leading-relaxed mb-3">
-                  Affiche l'interface Arcade Kiosque géante, les jaquettes HD animées, l'Attract Mode et le
+                  Affiche l'interface Arcade Kiosque géante, les jaquettes HD animées et le
                   gameplay en grand format cinéma pour les joueurs et le public.
                 </p>
                 <div className="p-2.5 rounded-lg bg-black/50 border border-slate-800 text-[11px] text-slate-300 space-y-1">

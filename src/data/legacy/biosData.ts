@@ -1,4 +1,4 @@
-import { BiosRequirement } from '../types';
+import { BiosRequirement } from '../../types';
 
 export interface BiosDefinition extends BiosRequirement {
   systemId: string;

@@ -44,7 +44,6 @@ interface RetroLabAdminViewProps {
   onOpenArcadeParty?: () => void;
   onOpenMusicManager?: () => void;
   // Nouvelles fonctionnalités majeures demandées
-  onOpenAttractMode?: () => void;
   onOpenPasswordNotebook?: () => void;
   onOpenLanManager?: () => void;
   onOpenProjectorModal?: () => void;
@@ -70,7 +69,6 @@ export const RetroLabAdminView: React.FC<RetroLabAdminViewProps> = ({
   onOpenHandheldOverlays,
   onOpenArcadeParty,
   onOpenMusicManager,
-  onOpenAttractMode,
   onOpenPasswordNotebook,
   onOpenLanManager,
   onOpenProjectorModal,
@@ -94,23 +92,12 @@ export const RetroLabAdminView: React.FC<RetroLabAdminViewProps> = ({
       id: 'projector-kiosk',
       title: 'Kiosque sur 2ème Écran & Rétroprojecteur',
       badge: 'Home Cinéma ★',
-      desc: 'Projetez le mode Kiosque ou l\'Attract Mode en plein écran sur votre rétroprojecteur ou TV de salon pendant que vous pilotez la régie depuis votre PC.',
+      desc: 'Projetez le mode Kiosque en plein écran sur votre rétroprojecteur ou TV de salon pendant que vous pilotez la régie depuis votre PC.',
       icon: <Projector className="w-5 h-5 text-sky-400 animate-pulse" />,
       color: 'from-sky-950/40 to-slate-900 border-sky-500/40 text-sky-300',
       btnColor: 'bg-sky-500 hover:bg-sky-400 text-slate-950',
       action: onOpenProjectorModal,
       stats: 'Dual-Display & Calibration',
-    },
-    {
-      id: 'attract-mode',
-      title: 'Borne d\'Arcade & Attract Mode 3D',
-      badge: 'Exclusif ★',
-      desc: 'Écran de veille interactif avec défilement de jeux en continu, bruitages et pièces de monnaie d\'arcade, et vue 3D rotative de la cartouche / boîte vintage.',
-      icon: <Sparkles className="w-5 h-5 text-pink-400 animate-pulse" />,
-      color: 'from-pink-950/40 to-slate-900 border-pink-500/40 text-pink-300',
-      btnColor: 'bg-pink-500 hover:bg-pink-400 text-slate-950',
-      action: onOpenAttractMode,
-      stats: 'Écran de Veille & Boîte 3D',
     },
     {
       id: 'password-notebook',
@@ -353,12 +340,12 @@ export const RetroLabAdminView: React.FC<RetroLabAdminViewProps> = ({
         </div>
       </div>
 
-      {/* SECTION 0 : LES 3 NOUVELLES INNOVATIONS MAJEURES (ATTRACT MODE, PASSWORDS, LAN) */}
+      {/* SECTION 0 : LES NOUVELLES INNOVATIONS MAJEURES (PASSWORDS, LAN) */}
       <div className="space-y-4">
         <div className="flex items-center space-x-2">
           <Sparkles className="w-4 h-4 text-amber-400" />
           <h4 className="text-sm font-black text-amber-300 uppercase tracking-wider">
-            Nouveautés Phares : Attract Mode 3D, Passwords & Passerelle LAN
+            Nouveautés Phares : Passwords & Passerelle LAN
           </h4>
         </div>
 

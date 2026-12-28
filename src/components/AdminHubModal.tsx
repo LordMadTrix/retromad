@@ -2186,19 +2186,6 @@ export const AdminHubModal: React.FC<AdminHubModalProps> = ({
                       />
                     </div>
 
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-                        Délai Attract Mode (Secondes)
-                      </label>
-                      <input
-                        type="number"
-                        min={15}
-                        max={300}
-                        value={formSettings.attractDelaySeconds}
-                        onChange={(e) => setFormSettings({ ...formSettings, attractDelaySeconds: Number(e.target.value) })}
-                        className="w-32 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm font-mono text-white focus:outline-none focus:border-cyan-400"
-                      />
-                    </div>
                   </div>
 
                   <div className="flex items-center justify-between pt-2">

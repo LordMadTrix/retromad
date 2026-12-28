@@ -1,4 +1,4 @@
-import { System } from '../types';
+import { System } from '../../types';
 import { MUSEUM_DATA } from './museumData';
 
 const RAW_SYSTEMS: System[] = [

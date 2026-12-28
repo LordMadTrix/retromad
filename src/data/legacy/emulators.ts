@@ -1,4 +1,4 @@
-import { EmulatorProfile } from '../types';
+import { EmulatorProfile } from '../../types';
 
 export const BUILTIN_EMULATORS: EmulatorProfile[] = [
   {

@@ -35,7 +35,6 @@ import {
   List,
   HardDrive,
   Palette,
-  Radio,
   Download,
 } from 'lucide-react';
 import { useAudio } from '../hooks/useAudio';
@@ -90,8 +89,9 @@ interface KioskArcadeViewProps {
   onOpenTournament?: () => void;
   onOpenManuals?: () => void;
   onOpenThemeStudio?: () => void;
-  onTriggerAttractMode?: () => void;
   onReloadGames?: () => void;
+  /** Entrée en mode Kiosque complet (délégué à App : handleEnterKiosk) */
+  onEnterKiosk?: () => void;
 }
 
 type KioskStep = 'companies' | 'consoles' | 'games';
@@ -274,8 +274,8 @@ export const KioskArcadeView: React.FC<KioskArcadeViewProps> = ({
   onOpenTournament,
   onOpenManuals,
   onOpenThemeStudio,
-  onTriggerAttractMode,
   onReloadGames,
+  onEnterKiosk,
 }) => {
   // Navigation hiérarchique Kiosk à 3 niveaux : Firmes -> Consoles -> ROMs
   const [step, setStep] = useState<KioskStep>('companies');
@@ -346,8 +346,6 @@ export const KioskArcadeView: React.FC<KioskArcadeViewProps> = ({
     playCoin,
     playFavorite,
     playDice,
-    toggleArcadeAmbience,
-    isArcadeAmbienceActive,
   } = useAudio(soundEnabled, soundVolume);
 
   // Détection continue des clés USB branchées (toutes les 4 secondes)
@@ -1022,7 +1020,7 @@ export const KioskArcadeView: React.FC<KioskArcadeViewProps> = ({
       )}
 
       {/* MARQUEE HEADER ARCADE AVEC FIL D'ARIANE (BREADCRUMB) */}
-      <header className="h-14 sm:h-16 bg-gradient-to-b from-retro-900 via-retro-900/90 to-transparent px-3 sm:px-6 py-2 flex items-center justify-between border-b border-slate-800/80 z-30 shrink-0 gap-2 overflow-x-auto no-scrollbar">
+      <header className="h-16 sm:h-20 bg-gradient-to-b from-retro-900 via-retro-900/90 to-transparent px-3 sm:px-6 py-2 flex items-center justify-between border-b border-slate-800/80 z-30 shrink-0 gap-2 overflow-x-auto no-scrollbar">
         {/* Logo & Fil d'Ariane cliquable */}
         <div className="flex items-center space-x-2 sm:space-x-3 shrink-0 min-w-0">
           <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-retro-pink via-retro-purple to-retro-accent flex items-center justify-center shadow-neon animate-pulse shrink-0">
@@ -1284,21 +1282,31 @@ export const KioskArcadeView: React.FC<KioskArcadeViewProps> = ({
             </button>
           )}
 
-          {/* Bouton Adapter / Plein Écran Kiosk */}
-          <button
-            onClick={() => {
-              playSelect();
-              setIsCompactFit((prev) => !prev);
-            }}
-            className={`p-1.5 rounded-xl border transition ${
-              isCompactFit
-                ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.3)]'
-                : 'bg-slate-800/80 text-slate-400 border-slate-700 hover:text-white'
-            }`}
-            title={isCompactFit ? "Mode d'affichage standard défilable" : "Mode ajusté à l'écran (anti-coupure sans défilement)"}
-          >
-            <Maximize2 className="w-3.5 h-3.5" />
-          </button>
+          {/* Bouton d'ENTRÉE en mode Kiosque (décision de l'utilisateur : « le
+              bouton plein écran, je veux qu'il soit kiosk »). Ce bouton ⤢ ne
+              bascule plus un simple plein écran : il déclenche l'entrée
+              kiosque complète d'App (handleEnterKiosk : état kiosque,
+              verrouillage, et plein écran via la commande Rust set_kiosk_mode
+              si le réglage kioskFullscreen est actif) et passe l'affichage en
+              mode ajusté. La sortie du mode kiosque reste assurée par les
+              moyens existants (déverrouillage Admin / code PIN). */}
+          {onEnterKiosk && (
+            <button
+              onClick={() => {
+                playSelect();
+                setIsCompactFit(true);
+                onEnterKiosk();
+              }}
+              className={`p-1.5 rounded-xl border transition ${
+                isCompactFit
+                  ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.3)]'
+                  : 'bg-slate-800/80 text-slate-400 border-slate-700 hover:text-white'
+              }`}
+              title="Entrer en mode Kiosque (plein écran + affichage ajusté, verrouillage)"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+            </button>
+          )}
 
           {step === 'consoles' && (
             <button
@@ -1338,37 +1346,7 @@ export const KioskArcadeView: React.FC<KioskArcadeViewProps> = ({
             </button>
           )}
 
-          {/* Son d'ambiance Salle d'Arcade Années 90 */}
-          <button
-            onClick={() => {
-              playSelect();
-              toggleArcadeAmbience();
-            }}
-            className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition shadow-sm cursor-pointer ${
-              isArcadeAmbienceActive
-                ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 shadow-[0_0_10px_rgba(245,158,11,0.25)]'
-                : 'bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-slate-200 border-slate-700'
-            }`}
-            title="Activer/Désactiver l'ambiance sonore 'Salle d'Arcade Années 90'"
-          >
-            <Radio className={`w-3.5 h-3.5 ${isArcadeAmbienceActive ? 'text-amber-400 animate-pulse' : 'text-slate-400'}`} />
-            <span className="hidden xl:inline">Ambiance Arcade</span>
-          </button>
 
-          {/* Mode Démo Arcade (Insert Coin) */}
-          {onTriggerAttractMode && (
-            <button
-              onClick={() => {
-                playSelect();
-                onTriggerAttractMode();
-              }}
-              className="flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white border border-slate-700 text-xs font-bold transition shadow-sm cursor-pointer"
-              title="Lancer le Mode Démo Écran de Veille Arcade (Insert Coin)"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-yellow-400" />
-              <span className="hidden xl:inline">Démo</span>
-            </button>
-          )}
 
           {onOpenProjectorModal && (
             <button

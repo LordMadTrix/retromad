@@ -186,8 +186,6 @@ interface AppSettings {
   kioskBackgroundVideos?: boolean;
   kioskNeonGlows?: boolean;
   kioskAnimations?: boolean;
-  attractMode?: boolean;
-  attractDelaySeconds?: number;
   uiTheme: 'neon-dark' | 'arcade' | 'cyberpunk';
   kioskMode: boolean;
   kioskPin: string;

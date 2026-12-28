@@ -1,17 +1,49 @@
 /**
- * Exporte les bases de données de référence (consoles + musées, firmes, BIOS, émulateurs)
- * au format JSON embarqué pour le backend Rust (src-tauri/data/) et génère le jeu
- * d'icônes natives (.png RGBA 32-bit et .ico multi-résolution) en pur Node.js (sans dépendance native).
+ * Exporte les bases de donnees de reference (consoles + musees, firmes, BIOS, emulateurs)
+ * au format JSON embarque pour le backend Rust (src-tauri/data/) et genere le jeu
+ * d'icones natives (.png RGBA 32-bit et .ico multi-resolution) en pur Node.js (sans dependance native).
+ *
+ * Les donnees sources vivent dans src/data/legacy/ (anciennement electron/data/,
+ * consommees via le dossier compile dist-electron, supprime depuis). Ce script
+ * les transpile a la volee avec le TypeScript du projet dans un dossier
+ * temporaire : aucune etape de build prealable n'est requise.
  */
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const zlib = require('zlib');
-const { SYSTEMS } = require('../dist-electron/data/systems');
-const { COMPANIES } = require('../dist-electron/data/companies');
-const { ALL_BIOS_DEFINITIONS } = require('../dist-electron/data/biosData');
-const { BUILTIN_EMULATORS } = require('../dist-electron/data/emulators');
 
 const rootDir = path.resolve(__dirname, '..');
+
+// Transpilation a la volee des donnees heritees TypeScript : les imports de
+// types (../../types) sont elides par le transpileur, seul l'import de valeur
+// ./museumData de systems.ts subsiste et se resout dans le dossier temporaire.
+function loadLegacyData() {
+  const ts = require(path.join(rootDir, 'node_modules', 'typescript'));
+  const srcDir = path.join(rootDir, 'src', 'data', 'legacy');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'retromad-legacy-'));
+  try {
+    for (const name of ['systems', 'companies', 'emulators', 'museumData', 'biosData']) {
+      const source = fs.readFileSync(path.join(srcDir, name + '.ts'), 'utf-8');
+      const { outputText } = ts.transpileModule(source, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+        fileName: name + '.ts',
+      });
+      fs.writeFileSync(path.join(tmpDir, name + '.js'), outputText, 'utf-8');
+    }
+    return {
+      SYSTEMS: require(path.join(tmpDir, 'systems.js')).SYSTEMS,
+      COMPANIES: require(path.join(tmpDir, 'companies.js')).COMPANIES,
+      ALL_BIOS_DEFINITIONS: require(path.join(tmpDir, 'biosData.js')).ALL_BIOS_DEFINITIONS,
+      BUILTIN_EMULATORS: require(path.join(tmpDir, 'emulators.js')).BUILTIN_EMULATORS,
+    };
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
+const { SYSTEMS, COMPANIES, ALL_BIOS_DEFINITIONS, BUILTIN_EMULATORS } = loadLegacyData();
+
 const dataOutDir = path.join(rootDir, 'src-tauri', 'data');
 const iconsOutDir = path.join(rootDir, 'src-tauri', 'icons');
 

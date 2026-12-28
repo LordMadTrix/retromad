@@ -39,7 +39,7 @@ App.tsx : au montage, getSystems() / getCompanies() / getGames() sont chargés
 une seule fois via window.api puis conservés dans le store Zustand
 (src/store/useStore.ts) ; aucun rechargement lors des changements d'onglet.
 
-Données héritées electron/data/ (systems.ts, companies.ts, emulators.ts) :
+Données héritées src/data/legacy/ (systems.ts, companies.ts, emulators.ts) :
 utilisées UNIQUEMENT par la réinitialisation aux valeurs d'usine
 (handleResetDefaults dans App.tsx), via import() dynamique — elles ne font
 plus partie du chunk d'entrée.
@@ -213,7 +213,7 @@ npm run rust:test
 
 ### Performance
 - Utiliser le débounce sur les événements `games-auto-imported` (1s)
-- Données héritées `electron/data` en lazy-loading (`import()` dynamique dans
+- Données héritées `src/data/legacy` en lazy-loading (`import()` dynamique dans
   `handleResetDefaults`) : hors du chunk d'entrée
 - Catalogues systèmes/compagnies chargés une seule fois au démarrage, puis
   servis depuis le store (pas de rechargement JSON par onglet)

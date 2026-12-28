@@ -34,7 +34,7 @@ def extract_ids(text):
     return re.findall(r'youtubeId:\s*["\']([A-Za-z0-9_-]{11})["\']', text)
 
 if __name__ == "__main__":
-    paths = sys.argv[1:] or ["src/data/companyMuseumData.ts", "electron/data/companies.ts"]
+    paths = sys.argv[1:] or ["src/data/companyMuseumData.ts", "src/data/legacy/companies.ts"]
     for p in paths:
         print(f"=== {p} ===")
         text = open(p).read()

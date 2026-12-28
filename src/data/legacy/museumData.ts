@@ -1,4 +1,4 @@
-import { MuseumExhibition } from '../types';
+import { MuseumExhibition } from '../../types';
 
 export const MUSEUM_DATA: Record<string, MuseumExhibition> = {
   nes: {

@@ -10,7 +10,6 @@ export interface ManualSection {
     | 'main_hub'
     | 'kiosk_arcade'
     | 'projector_dual'
-    | 'attract_mode'
     | 'lan_server'
     | 'password_notebook'
     | 'centralized_storage'
@@ -169,55 +168,8 @@ export const RETROMAD_MANUAL_SECTIONS: ManualSection[] = [
     ]
   },
   {
-    id: 'attract-mode',
-    number: '04',
-    title: 'Borne d\'Arcade & Attract Mode 3D',
-    subtitle: 'Écran de veille interactif avec rotation 3D des boîtes et démos en direct',
-    category: 'arcade',
-    iconName: 'Sparkles',
-    summary:
-      'Comme sur les bornes d\'arcade des années 80 et 90, l\'Attract Mode capte le regard avec la rotation spatiale des boîtes de jeux, des anecdotes cultes et le fameux INSERT COIN.',
-    screenshotType: 'attract_mode',
-    keyFeatures: [
-      'Visualisation 3D en temps réel des boîtes de jeux (face, dos, tranche)',
-      'Défilement automatique temporisé entre tous les titres de la collection',
-      'Générateur de pièces virtuelles (bruit d\'arcade 8-bit avec synthèse audio)',
-      'Fiches d\'anecdotes historiques sur les secrets de développement des jeux cultes',
-      'Lancement direct du jeu affiché en appuyant simplement sur Espace ou manette'
-    ],
-    stepByStep: [
-      {
-        step: 1,
-        title: 'Lancer l\'Attract Mode',
-        instruction: 'Cliquez sur l\'icône d\'étoile étincelante dans la barre supérieure ou sélectionnez-le dans le Labo Rétro.'
-      },
-      {
-        step: 2,
-        title: 'Faire pivoter la boîte de jeu en 3D',
-        instruction: 'Utilisez la souris pour faire tourner la boîte de jeu à 360°, ou laissez l\'animation automatique s\'exécuter.'
-      },
-      {
-        step: 3,
-        title: 'Insérer un crédit et jouer',
-        instruction: 'Appuyez sur la touche "C" ou cliquez sur "Insérer Pièce", puis pressez "Start" pour lancer immédiatement le jeu.'
-      }
-    ],
-    annotatedCallouts: [
-      { id: 1, label: 'Boîte de Jeu 3D Interactive', description: 'Rendu 3D avec reflets lumineux et rotation contrôlable.' },
-      { id: 2, label: 'Compteur de Crédits Virtuels', description: 'Simulateur de monnayeur avec signal sonore authentique.' },
-      { id: 3, label: 'Bannière Anecdote Rétro', description: 'Faits historiques et anecdotes méconnues sur le jeu en cours.' },
-      { id: 4, label: 'Bouton Lancer le Jeu', description: 'Démarre immédiatement la partie sans retourner à l\'accueil.' }
-    ],
-    proTip: 'Laissez tourner l\'Attract Mode sur votre télévision ou borne lors d\'un salon : il attirera immédiatement la curiosité de vos invités.',
-    shortcuts: [
-      { key: 'C', action: 'Insérer un crédit arcade (son de pièce)' },
-      { key: 'Espace', action: 'Lancer le jeu affiché' },
-      { key: 'Flèche Droite', action: 'Passer immédiatement au jeu suivant' }
-    ]
-  },
-  {
     id: 'lan-manager',
-    number: '05',
+    number: '04',
     title: 'Passerelle Réseau Local (LAN), Web & FTP',
     subtitle: 'Transférez vos ROMs sans fil depuis un smartphone ou un autre ordinateur',
     category: 'network',
@@ -262,7 +214,7 @@ export const RETROMAD_MANUAL_SECTIONS: ManualSection[] = [
   },
   {
     id: 'password-notebook',
-    number: '06',
+    number: '05',
     title: 'Carnet Secret de Mots de Passe & Fiches Joypad / VMU',
     subtitle: 'Codes cultes des magazines des années 90 et gestionnaire de cartes mémoires',
     category: 'retro',
@@ -307,7 +259,7 @@ export const RETROMAD_MANUAL_SECTIONS: ManualSection[] = [
   },
   {
     id: 'centralized-storage',
-    number: '07',
+    number: '06',
     title: 'Dossier Centralisé /public & Gestionnaire de BIOS',
     subtitle: 'Organisation propre des ROMs, BIOS système, jaquettes et sauvegardes',
     category: 'advanced',
@@ -352,7 +304,7 @@ export const RETROMAD_MANUAL_SECTIONS: ManualSection[] = [
   },
   {
     id: 'theme-jukebox',
-    number: '08',
+    number: '07',
     title: 'Jukebox Chiptune & Studio de Thèmes Communautaires',
     subtitle: 'Musiques d\'ambiance rétro et personnalisation graphique en direct',
     category: 'core',
@@ -398,7 +350,7 @@ export const RETROMAD_MANUAL_SECTIONS: ManualSection[] = [
   },
   {
     id: 'cheats-tournaments',
-    number: '09',
+    number: '08',
     title: 'Gestionnaire de Sauvegardes, Triche & Tournois',
     subtitle: 'Save States visuels, codes Action Replay et générateur de tournois arcade',
     category: 'advanced',
@@ -445,7 +397,7 @@ export const RETROMAD_MANUAL_SECTIONS: ManualSection[] = [
   },
   {
     id: 'shortcuts-guide',
-    number: '10',
+    number: '09',
     title: 'Guide des Raccourcis Clavier & Combinaisons Manettes',
     subtitle: 'Le pense-bête complet pour maîtriser RetroMAD du bout des doigts',
     category: 'core',
@@ -492,7 +444,7 @@ export const RETROMAD_MANUAL_SECTIONS: ManualSection[] = [
   },
   {
     id: 'speedrun-shaders',
-    number: '11',
+    number: '10',
     title: 'Speedrun Arcade Pro & Shaders Cathodiques CRT',
     subtitle: 'Chronomètre split au millième de seconde, records PB et profils Trinitron PVM / 15kHz',
     category: 'arcade',
@@ -540,7 +492,7 @@ export const RETROMAD_MANUAL_SECTIONS: ManualSection[] = [
   },
   {
     id: 'cartridges-sync',
-    number: '12',
+    number: '11',
     title: 'Étagère 3D de Cartouches & Synchro Sauvegardes P2P',
     subtitle: 'Inspection physique des boîtes, connecteurs dorés et partage de sauvegardes sans fil',
     category: 'retro',

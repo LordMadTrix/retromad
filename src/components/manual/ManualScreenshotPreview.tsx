@@ -3,7 +3,6 @@ import {
   Search,
   Tv,
   Projector,
-  Sparkles,
   HardDrive,
   Palette,
   Trophy,
@@ -69,7 +68,7 @@ export const ManualScreenshotPreview: React.FC<ManualScreenshotPreviewProps> = (
             Aperçu Haute Définition
           </span>
           <span className="font-bold text-retro-accent print:text-slate-700 font-sans">
-            Page {section.number}/10
+            Page {section.number}/11
           </span>
         </div>
       </div>
@@ -272,55 +271,6 @@ export const ManualScreenshotPreview: React.FC<ManualScreenshotPreviewProps> = (
               <div className="text-[11px] font-mono text-cyan-300 bg-cyan-950 px-2 py-1 rounded border border-cyan-800">
                 Bandeau Défilant Actif
               </div>
-              <CalloutBadge id={4} className="absolute -top-3 right-4" />
-            </div>
-          </div>
-        )}
-
-        {/* ── 04: ATTRACT MODE 3D ── */}
-        {section.screenshotType === 'attract_mode' && (
-          <div className="space-y-4">
-            <div className="p-4 rounded-2xl bg-gradient-to-b from-purple-950/40 to-slate-950 border border-pink-500/40 flex flex-col items-center justify-center py-8 relative">
-              {/* Boîte de jeu 3D stylisée */}
-              <div className="w-44 h-56 rounded-xl bg-gradient-to-tr from-pink-600 via-purple-600 to-cyan-500 p-4 border-2 border-white/40 shadow-[0_15px_40px_rgba(236,72,153,0.4)] transform rotate-6 hover:rotate-0 transition-transform duration-300 flex flex-col justify-between text-white relative">
-                <div className="flex justify-between text-[10px] font-mono font-bold">
-                  <span>SNES 16-BIT</span>
-                  <span>USA/EUR</span>
-                </div>
-                <div className="my-auto text-center">
-                  <div className="text-sm font-black drop-shadow">CHRONO TRIGGER</div>
-                  <div className="text-[9px] text-pink-200 mt-1">Square Soft • 1995</div>
-                </div>
-                <div className="text-[9px] font-mono text-center bg-black/60 py-1 rounded">
-                  Fiche & Boîte 3D Rétro
-                </div>
-                <CalloutBadge id={1} className="absolute -top-3 -right-3" />
-              </div>
-
-              {/* Insérer pièce */}
-              <div className="mt-5 flex items-center space-x-3 relative">
-                <div className="px-4 py-2 rounded-xl bg-amber-400 text-slate-950 font-black text-xs uppercase tracking-wider flex items-center space-x-2 shadow-lg animate-bounce">
-                  <span>INSERT COIN (C)</span>
-                  <span className="px-1.5 py-0.5 rounded bg-black text-amber-400 font-mono text-[10px]">
-                    2 Crédits
-                  </span>
-                </div>
-                <CalloutBadge id={2} className="absolute -top-3 -left-4" />
-              </div>
-            </div>
-
-            {/* Trivia banner */}
-            <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between text-xs relative">
-              <div className="flex items-center space-x-2 text-slate-300">
-                <Sparkles className="w-4 h-4 text-yellow-400 shrink-0" />
-                <span className="text-[11px] line-clamp-1">
-                  <strong>Le Saviez-vous ?</strong> Akira Toriyama (Dragon Ball) a personnellement dessiné tous les personnages de Chrono Trigger !
-                </span>
-              </div>
-              <CalloutBadge id={3} className="absolute -top-3 left-1/4" />
-              <button className="px-3 py-1 rounded-lg bg-pink-600 hover:bg-pink-500 text-white font-bold text-xs shrink-0 ml-2">
-                Jouer Direct (Espace)
-              </button>
               <CalloutBadge id={4} className="absolute -top-3 right-4" />
             </div>
           </div>

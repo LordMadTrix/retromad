@@ -37,38 +37,27 @@ RetroMad a été spécialement conçu pour éliminer toute la friction des inter
 
 ---
 
-## ✨ Les 6 Innovations Majeures de RetroMad
+## ✨ Les 4 Innovations Majeures de RetroMad
 
-### 1. 🕹️ Mode Démo « Attract Mode » avec « INSERT COIN »
-- **Écran de veille arcade automatique** : Après 60 secondes d'inactivité (ou en cliquant sur `[✨ Démo]`), la borne s'anime toute seule.
-- Défilement de jeux en vedette, jaquettes et extraits vidéo avec scanlines CRT et citations cultes de l'histoire du jeu vidéo.
-- Enseigne néon clignotante **« INSERT COIN / APPUYEZ SUR UN BOUTON »**.
-- **Effet sonore de monnayeur réaliste** : Toucher la manette ou le clavier déclenche un son authentique de pièce de monnaie insérée (*« Clink ! »*) et réveille la sélection de jeux.
-
-### 2. 🎮 Raccourci Universel « Quitter le jeu » (Select + Start)
+### 1. 🎮 Raccourci Universel « Quitter le jeu » (Select + Start)
 - Plus besoin de chercher son clavier en pleine partie : maintenir **Select + Start** sur n'importe quelle manette quitte instantanément l'émulateur et vous ramène au Kiosque.
 - Prise en charge native de la touche **Échap** sur clavier d'arcade.
 
-### 3. 💾 Détection Plug & Play Clé USB (Import en 1 clic)
+### 2. 💾 Détection Plug & Play Clé USB (Import en 1 clic)
 - Branchez une clé USB ou un disque externe contenant des ROMs : RetroMad la détecte automatiquement sous Linux (`/media`, `/run/media`) ou Windows.
 - Une bannière néon apparaît en haut du Kiosque indiquant le nom de la clé et le nombre de ROMs trouvées.
 - Le bouton **`[📥 Importer tout]`** copie automatiquement les jeux dans les dossiers des consoles appropriées et lance le scraping en arrière-plan sans quitter la borne.
 
-### 4. 🎲 « Roulette Rétro » / Défi Soirée entre amis
+### 3. 🎲 « Roulette Rétro » / Défi Soirée entre amis
 - Accessible via le bouton **`[🎲 Roulette Défi]`** ou la touche **R** (ou bouton dédié sur manette).
 - Fini les hésitations devant des centaines de jeux : anime une roulette visuelle et sonore qui sélectionne un jeu au hasard dans la ludothèque.
 - Filtres rapides : *Tous les jeux*, *Jeux 2 Joueurs (Combat, Coop)* ou *Par Genre*.
 
-### 5. 📦 Inspection 3D Boîte & Cartouche Physique
+### 4. 📦 Inspection 3D Boîte & Cartouche Physique
 - Accessible sur la fiche de chaque jeu (bouton `[📦 Boîte 3D]` ou touches **B** / **S**).
 - Rendu 3D interactif pivotant à 180° : admirez le recto, la tranche et le dos de boîte d'époque avec résumé et captures d'écran.
 - Vue cartouche physique réaliste adaptée à chaque machine (cartouche grise SNES, noire Genesis/Megadrive, Game Boy, boîtier CD PS1...) avec précautions d'époque et sceau officiel.
 - Bouton **« Insérer la cartouche & Jouer »** pour lancer la partie directement.
-
-### 6. 📻 Ambiance Sonore « Salle d'Arcade Années 90 »
-- Activez l'ambiance via le bouton **`[📻 Ambiance Arcade]`** dans la barre du Kiosque.
-- Synthèse acoustique en temps réel (Web Audio API) reproduisant le brouhaha authentique des salles d'arcade : cloches de flipper lointaines, bleeps 8-bit Pac-Man/Galaga et tintements de pièces.
-- S'estompe automatiquement au lancement d'un jeu et reprend à votre retour au Kiosque.
 
 ---
 

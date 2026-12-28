@@ -107,8 +107,6 @@ const DEFAULT_SETTINGS: AppSettings = {
   bgmEnabled: false,
   bgmVolume: 0.35,
   crtEffect: false,
-  attractMode: true,
-  attractDelaySeconds: 60,
   uiTheme: 'neon-dark',
   kioskMode: false,
   kioskPin: '0000',

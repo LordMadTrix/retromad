@@ -70,7 +70,6 @@ const loadBugTracker = () => import('./components/BugTracker').then((m) => ({ de
 const loadCapturesView = () => import('./components/CapturesView').then((m) => ({ default: m.CapturesView }));
 const loadBiosManager = () => import('./components/BiosManager').then((m) => ({ default: m.BiosManager }));
 const loadComputingView = () => import('./components/extended/ComputingView').then((m) => ({ default: m.ComputingView }));
-const loadKioskAttractMode = () => import('./components/KioskAttractMode').then((m) => ({ default: m.KioskAttractMode }));
 const loadGamepadHint = () => import('./components/GamepadHint').then((m) => ({ default: m.GamepadHint }));
 const loadJukeboxFloatingPlayer = () => import('./components/retro/RetroJukeboxFloatingPlayer').then((m) => ({ default: m.RetroJukeboxFloatingPlayer }));
 const loadExtensionsDownloaderModal = () => import('./components/ExtensionsDownloaderModal').then((m) => ({ default: m.ExtensionsDownloaderModal }));
@@ -99,7 +98,6 @@ const loadArcadePartyModal = () => import('./components/extended/ArcadePartyModa
 const loadMusicManagerModal = () => import('./components/extended/MusicManagerModal').then((m) => ({ default: m.MusicManagerModal }));
 const loadCentralizedStorageModal = () => import('./components/extended/CentralizedStorageModal').then((m) => ({ default: m.CentralizedStorageModal }));
 const loadCommunityThemeStudioModal = () => import('./components/extended/CommunityThemeStudioModal').then((m) => ({ default: m.CommunityThemeStudioModal }));
-const loadRetroAttractModeModal = () => import('./components/retro/RetroAttractModeModal').then((m) => ({ default: m.RetroAttractModeModal }));
 const loadRetroPasswordNotebookModal = () => import('./components/retro/RetroPasswordNotebookModal').then((m) => ({ default: m.RetroPasswordNotebookModal }));
 const loadLanNetworkManagerModal = () => import('./components/extended/LanNetworkManagerModal').then((m) => ({ default: m.LanNetworkManagerModal }));
 const loadProjectorKioskManagerModal = () => import('./components/retro/ProjectorKioskManagerModal').then((m) => ({ default: m.ProjectorKioskManagerModal }));
@@ -144,7 +142,6 @@ const ArcadePartyModal = React.lazy(loadArcadePartyModal);
 const MusicManagerModal = React.lazy(loadMusicManagerModal);
 const CentralizedStorageModal = React.lazy(loadCentralizedStorageModal);
 const CommunityThemeStudioModal = React.lazy(loadCommunityThemeStudioModal);
-const RetroAttractModeModal = React.lazy(loadRetroAttractModeModal);
 const RetroPasswordNotebookModal = React.lazy(loadRetroPasswordNotebookModal);
 const LanNetworkManagerModal = React.lazy(loadLanNetworkManagerModal);
 const ProjectorKioskManagerModal = React.lazy(loadProjectorKioskManagerModal);
@@ -161,7 +158,6 @@ const BugTracker = React.lazy(loadBugTracker);
 const CapturesView = React.lazy(loadCapturesView);
 const BiosManager = React.lazy(loadBiosManager);
 const ComputingView = React.lazy(loadComputingView);
-const KioskAttractMode = React.lazy(loadKioskAttractMode);
 const GamepadHint = React.lazy(loadGamepadHint);
 const RetroJukeboxFloatingPlayer = React.lazy(loadJukeboxFloatingPlayer);
 
@@ -171,7 +167,7 @@ const RetroJukeboxFloatingPlayer = React.lazy(loadJukeboxFloatingPlayer);
  * 1. les onglets de navigation (firmes, informatique, BIOS) → changements
  *    d'onglet instantanés ;
  * 2. les écrans exposés dès l'accueil (musées, fiche jeu, Admin, PIN,
- *    recherche, émulateur, attract mode, hints) ;
+ *    recherche, émulateur, hints) ;
  * 3. le reste des modules rétro.
  */
 const PRELOAD_NAV_TABS = [loadCompanyView, loadComputingView, loadBiosManager, loadBugTracker, loadCapturesView];
@@ -184,7 +180,6 @@ const PRELOAD_PRIMARY_OVERLAYS = [
   loadGlobalSearchModal,
   loadWebEmulatorModal,
   loadArcadeHotkeysGuideModal,
-  loadKioskAttractMode,
   loadGamepadHint,
   loadJukeboxFloatingPlayer,
 ];
@@ -207,7 +202,6 @@ const PRELOAD_SECONDARY_MODULES = [
   loadExtensionsDownloaderModal,
   loadRetroSaveStatesModal,
   loadRetroCheatsModal,
-  loadRetroAttractModeModal,
   loadRetroAnalyticsModal,
   loadGamepadTesterModal,
   loadMultiProfileModal,
@@ -347,9 +341,6 @@ export const App: React.FC = () => {
   // Recherche globale Spotlight
   const [isSearchOpen, setIsSearchOpen] = useState(false);
 
-  // Mode Attract (économiseur d'écran) Kiosk
-  const [isAttractMode, setIsAttractMode] = useState(false);
-  const attractTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Index de focus pour la manette
   const [focusedGameIndex, setFocusedGameIndex] = useState(0);
@@ -503,7 +494,6 @@ export const App: React.FC = () => {
   const [isMusicManagerOpen, setIsMusicManagerOpen] = useState(false);
   const [isCentralizedStorageOpen, setIsCentralizedStorageOpen] = useState(false);
   const [isCommunityThemeStudioOpen, setIsCommunityThemeStudioOpen] = useState(false);
-  const [isAttractModeOpen, setIsAttractModeOpen] = useState(false);
   const [isPasswordNotebookOpen, setIsPasswordNotebookOpen] = useState(false);
   const [isLanManagerOpen, setIsLanManagerOpen] = useState(false);
   const [isProjectorModalOpen, setIsProjectorModalOpen] = useState(false);
@@ -827,48 +817,17 @@ export const App: React.FC = () => {
         e.preventDefault();
         playSelect();
         setIsSearchOpen(true);
-        resetAttractTimer();
       } else if (e.altKey && e.key.toLowerCase() === 'c') {
         e.preventDefault();
         handleToggleCrt();
       }
-      // Toute touche réinitialise le mode Attract
-      resetAttractTimer();
     };
     window.addEventListener('keydown', handleKeyShortcut);
     return () => window.removeEventListener('keydown', handleKeyShortcut);
   }, [isKioskMode, playSelect, handleToggleCrt]);
 
-  // Logique du timer Attract Mode (uniquement en mode Kiosk)
-  const resetAttractTimer = useCallback(() => {
-    if (isAttractMode) setIsAttractMode(false);
-    if (attractTimerRef.current) clearTimeout(attractTimerRef.current);
-    if (isKioskMode && (settings.attractMode ?? true)) {
-      const delay = (settings.attractDelaySeconds ?? 60) * 1000;
-      attractTimerRef.current = setTimeout(() => setIsAttractMode(true), delay);
-    }
-  }, [isKioskMode, isAttractMode, settings.attractMode, settings.attractDelaySeconds]);
 
-  // Démarrer le timer d'inactivité Attract Mode quand mode Kiosk change
-  useEffect(() => {
-    resetAttractTimer();
-    return () => {
-      if (attractTimerRef.current) clearTimeout(attractTimerRef.current);
-    };
-  }, [isKioskMode, settings.attractMode, settings.attractDelaySeconds]);
 
-  // Réinitialiser Attract Mode au clic/mouvement utilisateur
-  useEffect(() => {
-    const handleUserActivity = () => resetAttractTimer();
-    window.addEventListener('mousemove', handleUserActivity);
-    window.addEventListener('click', handleUserActivity);
-    window.addEventListener('touchstart', handleUserActivity);
-    return () => {
-      window.removeEventListener('mousemove', handleUserActivity);
-      window.removeEventListener('click', handleUserActivity);
-      window.removeEventListener('touchstart', handleUserActivity);
-    };
-  }, [resetAttractTimer]);
 
   // Basculer vers le mode Kiosk
   const handleEnterKiosk = async () => {
@@ -1438,10 +1397,42 @@ export const App: React.FC = () => {
   const handleSaveSettings = async (newSettings: Partial<AppSettings>) => {
     playSelect();
     if (window.api) {
+      // Le reglage Mode Kiosk doit s'appliquer immediatement a la session :
+      // sans cela, la valeur est seulement enregistree et rien ne se passe
+      // (ni verrouillage, ni plein ecran) tant que l'application n'est pas relancee.
+      const kioskModeChanged =
+        typeof newSettings.kioskMode === 'boolean' && newSettings.kioskMode !== settings.kioskMode;
       const updated = await window.api.saveSettings(newSettings);
       setSettings(updated);
       showNotification('Paramètres enregistrés.', 'success');
       handleRefreshBios();
+      if (kioskModeChanged) {
+        if (updated.kioskMode) {
+          // Activation : on verrouille l'administration et on passe en plein
+          // ecran si l'option est activee, sans attendre un redemarrage.
+          setIsKioskMode(true);
+          setIsAdminUnlocked(false);
+          setIsSettingsOpen(false);
+          if (updated.kioskFullscreen) {
+            try {
+              await window.api.setKioskMode(true);
+            } catch (err) {
+              console.error(err);
+            }
+          }
+        } else {
+          // Desactivation : retour immediat a l'interface standard et
+          // sortie du plein ecran kiosque (meme semantique que le
+          // deverrouillage par code PIN : interface completement deverrouillee).
+          setIsKioskMode(false);
+          setIsAdminUnlocked(true);
+          try {
+            await window.api.setKioskMode(false);
+          } catch (err) {
+            console.error(err);
+          }
+        }
+      }
     }
   };
 
@@ -1514,14 +1505,14 @@ export const App: React.FC = () => {
   };
 
   const handleResetDefaults = async () => {
-    // Données héritées (electron/data) chargées à la demande : elles ne
+    // Données héritées (src/data/legacy) chargées à la demande : elles ne
     // servent qu'à cette réinitialisation, inutile de les embarquer dans
     // le chunk principal au démarrage (lazy-loading, phase 3 du plan).
     const [{ SYSTEMS: DEFAULT_SYSTEMS }, { COMPANIES: DEFAULT_COMPANIES }, { BUILTIN_EMULATORS }] =
       await Promise.all([
-        import('../electron/data/systems'),
-        import('../electron/data/companies'),
-        import('../electron/data/emulators'),
+        import('./data/legacy/systems'),
+        import('./data/legacy/companies'),
+        import('./data/legacy/emulators'),
       ]);
     setSystems(DEFAULT_SYSTEMS);
     setCompanies(DEFAULT_COMPANIES);
@@ -1751,11 +1742,8 @@ export const App: React.FC = () => {
             playSelect();
             setIsCommunityThemeStudioOpen(true);
           }}
-          onTriggerAttractMode={() => {
-            playSelect();
-            setIsAttractMode(true);
-          }}
           onReloadGames={handleScanRoms}
+          onEnterKiosk={handleEnterKiosk}
         />
       ) : (
         <>
@@ -2218,17 +2206,6 @@ export const App: React.FC = () => {
         }}
       />
 
-      {/* Attract Mode Kiosk (Screensaver) */}
-      <KioskAttractMode
-        isActive={isAttractMode}
-        games={games}
-        systems={systems}
-        onWakeUp={() => {
-          playCoin();
-          setIsAttractMode(false);
-          resetAttractTimer();
-        }}
-      />
 
       {/* ======================================================== */}
       {/* LES 8 NOUVELLES FONCTIONNALITÉS DU LABO RÉTRO */}
@@ -2556,21 +2533,6 @@ export const App: React.FC = () => {
         isOpen={isCommunityThemeStudioOpen}
         onClose={() => setIsCommunityThemeStudioOpen(false)}
         onApplyTheme={handleApplyCommunityTheme}
-        onPlaySound={(type) => {
-          if (type === 'coin') playCoin();
-          if (type === 'fanfare') playUnlock();
-          if (type === 'powerup') playSelect();
-        }}
-      />
-
-      {/* MODE ÉCRAN DE VEILLE / BORNE D'ARCADE "ATTRACT MODE" & BOÎTES 3D */}
-      <RetroAttractModeModal
-        isOpen={isAttractModeOpen}
-        onClose={() => setIsAttractModeOpen(false)}
-        games={games}
-        onLaunchGame={(g) => {
-          handleLaunchGame(g);
-        }}
         onPlaySound={(type) => {
           if (type === 'coin') playCoin();
           if (type === 'fanfare') playUnlock();
