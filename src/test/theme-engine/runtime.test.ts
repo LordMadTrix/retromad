@@ -1,6 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
 import { parseLayout } from '../../theme-engine/parser';
-import { EngineItem, ResolvedMedia, RuntimeHost, ThemeRuntime } from '../../theme-engine/runtime';
+import {
+  EngineItem,
+  ResolvedMedia,
+  RuntimeHost,
+  ThemeRuntime,
+  resolveBaseProps,
+} from '../../theme-engine/runtime';
 
 const XML = `
 <layout width="1920" height="1080" font="fonts/standard.ttf" loadFontSize="32" fontColor="ffffff">
@@ -157,12 +163,426 @@ describe('runtime — menus synchronisés et défilement', () => {
     expect(node?.media).toEqual({ kind: 'text', text: '42' });
   });
 
-  it('changePlaylist émet onPlaylistExit puis onPlaylistEnter', () => {
+  it('changePlaylist émet les événements playlist (paire + Next/Prev)', () => {
     const rt = new ThemeRuntime(parseLayout(XML), makeHost());
     rt.setCollection(makeItems(5), 'Main');
     const spy = vi.spyOn(rt, 'dispatch');
     rt.changePlaylist('favorites');
-    expect(spy.mock.calls.map((c) => c[0])).toEqual(['onPlaylistExit', 'onPlaylistEnter']);
+    expect(spy.mock.calls.map((c) => c[0])).toEqual([
+      'onPlaylistExit',
+      'onPlaylistNextExit',
+      'onPlaylistEnter',
+      'onPlaylistNextEnter',
+    ]);
     expect(rt.playlistName).toBe('favorites');
+    spy.mockClear();
+    rt.changePlaylist('all', -1);
+    expect(spy.mock.calls.map((c) => c[0])).toEqual([
+      'onPlaylistExit',
+      'onPlaylistPrevExit',
+      'onPlaylistEnter',
+      'onPlaylistPrevEnter',
+    ]);
+  });
+});
+
+describe('runtime — éléments rechargeables V2', () => {
+  const XML2 = `
+<layout width="1920" height="1080">
+  <reloadableVideo type="video" selectedOffset="1" x="0" y="0" width="640" height="360"/>
+  <reloadableScrollingText type="title" x="0" y="500" width="100" fontSize="30" scrollingSpeed="50"/>
+  <statusText x="0" y="1000" fontSize="20"/>
+</layout>`;
+
+  function makeHost2(): RuntimeHost {
+    return {
+      playSound: () => undefined,
+      getStatusText: () => 'ETAT-TEST',
+      resolveReloadable: (el, item) => {
+        if (el.kind === 'reloadableVideo') {
+          return item ? { kind: 'video', url: `videos/${item.id}.mp4` } : null;
+        }
+        if (el.kind === 'reloadableScrollingText') {
+          return { kind: 'text', text: item?.metadata.title ?? '' };
+        }
+        return null;
+      },
+      resolveMenuItemMedia: () => null,
+    };
+  }
+
+  it('selectedOffset : le rechargeable vise l’item décalé', () => {
+    const rt = new ThemeRuntime(parseLayout(XML2), makeHost2());
+    rt.setCollection(makeItems(5), 'Main');
+    const video = rt.getSnapshot().find((n) => n.kind === 'reloadableVideo');
+    expect(video?.media).toEqual({ kind: 'video', url: 'videos/jeu-1.mp4' });
+    rt.jumpTo(4);
+    const video2 = rt.getSnapshot().find((n) => n.kind === 'reloadableVideo');
+    // Indice 4 + décalage 1 -> boucle sur l'indice 0.
+    expect(video2?.media).toEqual({ kind: 'video', url: 'videos/jeu-0.mp4' });
+  });
+
+  it('statusText affiche le texte d’état de l’hôte', () => {
+    const rt = new ThemeRuntime(parseLayout(XML2), makeHost2());
+    rt.setCollection(makeItems(3), 'Main');
+    const node = rt.getSnapshot().find((n) => n.kind === 'statusText');
+    expect(node?.media).toEqual({ kind: 'text', text: 'ETAT-TEST' });
+  });
+
+  it('texte défilant : attend, défile jusqu’au bout, puis boucle', () => {
+    const rt = new ThemeRuntime(parseLayout(XML2), makeHost2());
+    rt.setCollection(makeItems(3), 'Main');
+    rt.enter();
+    const node = () => rt.getSnapshot().find((n) => n.kind === 'reloadableScrollingText')!;
+    // Texte de 300 px dans une boîte de 100 px : débordement de 200 px.
+    rt.reportTextWidth(node().key, 300);
+    rt.tick(0.1); // fin de l'attente initiale (startTime = 0)
+    rt.tick(1); // 1 s de défilement à 50 px/s
+    expect(node().props.scrollOffset).toBe(-50);
+    // 3 s de plus : le bout (-200) est atteint et borné.
+    rt.tick(3);
+    expect(node().props.scrollOffset).toBe(-200);
+    // Fin de cycle (endTime = 0) : retour au départ.
+    rt.tick(0.1);
+    expect(node().props.scrollOffset).toBe(0);
+  });
+
+  it('texte défilant : pas de défilement si le texte tient dans la boîte', () => {
+    const rt = new ThemeRuntime(parseLayout(XML2), makeHost2());
+    rt.setCollection(makeItems(3), 'Main');
+    rt.enter();
+    const node = () => rt.getSnapshot().find((n) => n.kind === 'reloadableScrollingText')!;
+    rt.reportTextWidth(node().key, 80);
+    rt.tick(2);
+    expect(node().props.scrollOffset).toBe(0);
+  });
+});
+
+describe('runtime — sauts par métadonnée et attract complet (V2)', () => {
+  function makeHost3(extra: Partial<RuntimeHost> = {}): RuntimeHost {
+    return {
+      playSound: () => undefined,
+      resolveReloadable: () => null,
+      resolveMenuItemMedia: (_menu, item) =>
+        item.media.logo ? ({ kind: 'image', url: item.media.logo } as ResolvedMedia) : null,
+      ...extra,
+    };
+  }
+
+  it('jumpByMetadata saute au prochain changement de valeur', () => {
+    const rt = new ThemeRuntime(parseLayout(XML), makeHost3());
+    const items: EngineItem[] = [
+      { id: 'a', name: 'A', metadata: { genre: 'RPG' }, media: {} },
+      { id: 'b', name: 'B', metadata: { genre: 'RPG' }, media: {} },
+      { id: 'c', name: 'C', metadata: { genre: 'Action' }, media: {} },
+    ];
+    rt.setCollection(items, 'Main');
+    expect(rt.jumpByMetadata('genre', 1)).toBe(true);
+    expect(rt.selectedIndex).toBe(2);
+    expect(rt.jumpByMetadata('genre', -1)).toBe(true);
+    expect(rt.selectedIndex).toBe(1);
+  });
+
+  it('attract : entrée après le délai, défilement automatique, sortie sur interaction', () => {
+    const rt = new ThemeRuntime(parseLayout(XML), makeHost3());
+    rt.configureAttract({
+      time: 1,
+      nextTime: 1,
+      playlistTime: 0,
+      collectionTime: 0,
+      minScrollTime: 0.6,
+      maxScrollTime: 0.6,
+    });
+    rt.setCollection(makeItems(6), 'Main');
+    rt.enter();
+    rt.tick(0.5);
+    expect(rt.attractActive).toBe(false);
+    rt.tick(0.6); // inactivité 1,1 s >= 1 s
+    expect(rt.attractActive).toBe(true);
+    rt.tick(0.6); // une phase de défilement complète (~2 pas de 0,28 s)
+    expect(rt.selectedIndex).toBeGreaterThan(0);
+    // L'interaction utilisateur coupe l'attract.
+    rt.moveSelection(1);
+    expect(rt.attractActive).toBe(false);
+  });
+
+  it('attract : bascule de playlist après attractModePlaylistTime', () => {
+    let cycles = 0;
+    const rt = new ThemeRuntime(
+      parseLayout(XML),
+      makeHost3({
+        onAttractCyclePlaylist: () => {
+          cycles++;
+        },
+      })
+    );
+    rt.configureAttract({
+      time: 0.5,
+      nextTime: 0.5,
+      playlistTime: 2,
+      collectionTime: 0,
+      minScrollTime: 0.4,
+      maxScrollTime: 0.4,
+    });
+    rt.setCollection(makeItems(6), 'Main');
+    rt.enter();
+    // ~6 s de temps simulé : entrée en attract, bascules en phase de repos.
+    for (let i = 0; i < 60; i++) rt.tick(0.1);
+    expect(cycles).toBeGreaterThanOrEqual(1);
+    expect(rt.attractActive).toBe(true); // la bascule ne coupe pas l'attract
+  });
+
+  it('attract fast : défilement séquentiel accéléré (pas de saut aléatoire)', () => {
+    const rt = new ThemeRuntime(parseLayout(XML), makeHost3());
+    rt.configureAttract({ time: 0.5, fast: true, playlistTime: 0, collectionTime: 0 });
+    rt.setCollection(makeItems(6), 'Main');
+    rt.enter();
+    rt.tick(0.6); // entrée en attract
+    expect(rt.attractActive).toBe(true);
+    rt.tick(0.1);
+    expect(rt.selectedIndex).toBe(1); // un pas séquentiel, pas un téléport
+    rt.tick(0.1);
+    expect(rt.selectedIndex).toBeGreaterThanOrEqual(2); // cadence accélérée
+    expect(rt.selectedIndex).toBeLessThanOrEqual(3);
+  });
+
+  it('attract launch : garde de 5 s, puis lancement après cycles et cooldown', () => {
+    let launches = 0;
+    const rtRef: { current: ThemeRuntime | null } = { current: null };
+    const rt = new ThemeRuntime(
+      parseLayout(XML),
+      makeHost3({
+        onAttractLaunch: () => {
+          launches++;
+          // L'hôte lance le jeu : gameEnter bloque la machine attract.
+          rtRef.current?.gameEnter();
+        },
+      })
+    );
+    rtRef.current = rt;
+    rt.configureAttract({
+      time: 0.5,
+      nextTime: 0.2,
+      playlistTime: 0,
+      collectionTime: 0,
+      minScrollTime: 0.3,
+      maxScrollTime: 0.3,
+      launch: true,
+      launchMinScrolls: 1,
+      launchMaxScrolls: 1,
+    });
+    rt.setCollection(makeItems(6), 'Main');
+    rt.enter();
+    rt.tick(0.6); // entrée en attract
+    rt.tick(0.3); // fin du 1er défilement : cycles atteint mais garde de 5 s
+    rt.tick(2);
+    expect(launches).toBe(0); // trop tôt : aucun lancement
+    expect(rt.attractActive).toBe(true);
+    // Laisser passer les 5 s d'état, les cycles suivants, puis le cooldown.
+    for (let i = 0; i < 24; i++) rt.tick(0.5);
+    expect(launches).toBe(1);
+    expect(rt.attractActive).toBe(false);
+  });
+
+  it('attract : confirmSelection et moveSelection sans déplacement coupent l’attract', () => {
+    const rt = new ThemeRuntime(parseLayout(XML), makeHost3());
+    rt.configureAttract({ time: 0.5, playlistTime: 0, collectionTime: 0 });
+    rt.setCollection(makeItems(1), 'Main');
+    rt.enter();
+    rt.tick(0.6);
+    expect(rt.attractActive).toBe(true);
+    rt.moveSelection(1); // collection à 1 élément : aucun déplacement
+    expect(rt.selectedIndex).toBe(0);
+    expect(rt.attractActive).toBe(false);
+    // Retour en attract, puis validation.
+    rt.tick(0.6);
+    expect(rt.attractActive).toBe(true);
+    rt.confirmSelection();
+    expect(rt.attractActive).toBe(false);
+  });
+
+  it('attract : nextTime à 0 replie la pause sur le délai d’entrée', () => {
+    const rt = new ThemeRuntime(parseLayout(XML), makeHost3());
+    rt.configureAttract({
+      time: 1,
+      nextTime: 0,
+      playlistTime: 0,
+      collectionTime: 0,
+      minScrollTime: 0.3,
+      maxScrollTime: 0.3,
+    });
+    rt.setCollection(makeItems(6), 'Main');
+    rt.enter();
+    rt.tick(1); // entrée en attract
+    expect(rt.attractActive).toBe(true);
+    rt.tick(0.3); // fin de salve -> repos de 1 s (time), pas 0
+    const idx = rt.selectedIndex;
+    rt.tick(0.9); // toujours en repos : aucun pas
+    expect(rt.selectedIndex).toBe(idx);
+    rt.tick(0.5); // repos terminé, nouvelle salve
+    rt.tick(0.3); // le défilement reprend
+    expect(rt.selectedIndex).toBeGreaterThan(idx);
+  });
+
+  it('attract : les bascules n’ont pas lieu pendant une salve', () => {
+    let cycles = 0;
+    const rt = new ThemeRuntime(
+      parseLayout(XML),
+      makeHost3({
+        onAttractCyclePlaylist: () => {
+          cycles++;
+        },
+      })
+    );
+    rt.configureAttract({
+      time: 0.5,
+      nextTime: 0.5,
+      playlistTime: 0.35,
+      collectionTime: 0,
+      minScrollTime: 0.6,
+      maxScrollTime: 0.6,
+    });
+    rt.setCollection(makeItems(6), 'Main');
+    rt.enter();
+    rt.tick(0.6); // entrée en attract
+    rt.tick(0.6); // toute la salve : pas de bascule malgré playlistTime 0,35 s
+    expect(cycles).toBe(0);
+    rt.tick(0.5); // phase de repos : la bascule a lieu
+    expect(cycles).toBe(1);
+  });
+
+  it('attract : l’état survit au transfert vers un nouveau runtime (surcharge de layout)', () => {
+    const rt = new ThemeRuntime(parseLayout(XML), makeHost3());
+    rt.configureAttract({ time: 0.5, playlistTime: 0, collectionTime: 0 });
+    rt.setCollection(makeItems(6), 'Main');
+    rt.enter();
+    rt.tick(0.6);
+    expect(rt.attractActive).toBe(true);
+    const rt2 = new ThemeRuntime(parseLayout(XML), makeHost3());
+    rt2.configureAttract({ time: 0.5, playlistTime: 0, collectionTime: 0 });
+    rt2.setCollection(makeItems(6), 'Main');
+    rt2.transferAttractFrom(rt);
+    rt2.enter();
+    expect(rt2.attractActive).toBe(true);
+    rt2.tick(0.3);
+    expect(rt2.attractActive).toBe(true); // pas de sortie immédiate
+  });
+
+  it('saut : onMenuJumpExit est émis avant onMenuJumpEnter', () => {
+    const XMLJ = `
+<layout width="1920" height="1080">
+  <image src="a.png" x="0" y="0" width="10" height="10" alpha="0">
+    <onMenuJumpExit><set duration="0.01"><animate type="alpha" to="0.3"/></set></onMenuJumpExit>
+  </image>
+  <image src="b.png" x="20" y="0" width="10" height="10" alpha="0">
+    <onMenuJumpEnter><set duration="0.01"><animate type="alpha" to="0.9"/></set></onMenuJumpEnter>
+  </image>
+</layout>`;
+    const rt = new ThemeRuntime(parseLayout(XMLJ), makeHost3());
+    rt.setCollection(makeItems(4), 'Main');
+    rt.enter();
+    rt.jumpTo(2);
+    rt.tick(0.05);
+    const nodes = rt.getSnapshot();
+    const exitNode = nodes.find((n) => n.kind === 'image' && n.props.x === 0);
+    const enterNode = nodes.find((n) => n.kind === 'image' && n.props.x === 20);
+    expect(exitNode?.props.alpha).toBeCloseTo(0.3, 1);
+    expect(enterNode?.props.alpha).toBeCloseTo(0.9, 1);
+  });
+
+  it('échec média : reportMediaError fait repasser la résolution avec les URL en échec', () => {
+    const XMLF = `
+<layout width="1920" height="1080">
+  <reloadableImage type="logo" x="0" y="0" width="10" height="10"/>
+</layout>`;
+    const seen: (string[] | undefined)[] = [];
+    const host = makeHost3({
+      resolveReloadable: (_el, _item, opts) => {
+        seen.push(opts?.failedUrls);
+        if (opts?.failedUrls?.includes('bad.png')) {
+          return { kind: 'image', url: 'good.png' } as ResolvedMedia;
+        }
+        return { kind: 'image', url: 'bad.png' } as ResolvedMedia;
+      },
+    });
+    const rt = new ThemeRuntime(parseLayout(XMLF), host);
+    rt.setCollection(makeItems(2), 'Main');
+    const node = () => rt.getSnapshot().find((n) => n.kind === 'reloadableImage');
+    expect(node()?.media).toEqual({ kind: 'image', url: 'bad.png' });
+    rt.reportMediaError('el-0', 'bad.png');
+    expect(node()?.media).toEqual({ kind: 'image', url: 'good.png' });
+    expect(seen[seen.length - 1]).toEqual(['bad.png']);
+  });
+
+  it('horloge : un texte type="time" est rafraîchi chaque seconde', () => {
+    const XMLT = `
+<layout width="1920" height="1080">
+  <reloadableText type="time" x="0" y="0" fontSize="20"/>
+</layout>`;
+    let calls = 0;
+    const host = makeHost3({
+      resolveReloadable: (el) => {
+        if (el.props.type === 'time') {
+          calls++;
+          return { kind: 'text', text: '12:00' } as ResolvedMedia;
+        }
+        return null;
+      },
+    });
+    const rt = new ThemeRuntime(parseLayout(XMLT), host);
+    rt.setCollection(makeItems(2), 'Main');
+    rt.enter();
+    const afterEnter = calls;
+    rt.tick(2.5);
+    expect(calls).toBeGreaterThanOrEqual(afterEnter + 2);
+  });
+});
+
+describe('runtime — reflet et conteneur (V2)', () => {
+  it('resolveBaseProps : reflet et conteneur, valeurs du format et défauts', () => {
+    const layout = parseLayout('<layout width="1920" height="1080"></layout>');
+    const plein = resolveBaseProps(
+      {
+        reflection: 'bottom',
+        reflectionDistance: '12',
+        reflectionScale: '0.5',
+        reflectionAlpha: '0.6',
+        containerX: '10',
+        containerY: '20',
+        containerWidth: '300',
+        containerHeight: '200',
+      },
+      layout
+    );
+    expect(plein.reflection).toBe('bottom');
+    expect(plein.reflectionDistance).toBe(12);
+    expect(plein.reflectionScale).toBe(0.5);
+    expect(plein.reflectionAlpha).toBe(0.6);
+    expect(plein.containerX).toBe(10);
+    expect(plein.containerWidth).toBe(300);
+    const defauts = resolveBaseProps({}, layout);
+    // Défauts du format : pas de rognage (-1), reflet écrasé à 0,25, alpha 1.
+    expect(defauts.containerWidth).toBe(-1);
+    expect(defauts.containerHeight).toBe(-1);
+    expect(defauts.reflection).toBe('');
+    expect(defauts.reflectionScale).toBe(0.25);
+    expect(defauts.reflectionAlpha).toBe(1);
+  });
+
+  it('les propriétés container* sont animables', () => {
+    const xml = `
+<layout width="1920" height="1080">
+  <image src="images/a.png" x="0" y="0" width="400" height="300" containerX="0" containerY="0" containerWidth="100" containerHeight="300">
+    <onEnter><set duration="1"><animate type="containerWidth" to="300"/></set></onEnter>
+  </image>
+</layout>`;
+    const rt = new ThemeRuntime(parseLayout(xml), makeHost());
+    rt.setCollection(makeItems(2), 'Main');
+    rt.enter();
+    rt.tick(0.5);
+    const node = rt.getSnapshot().find((n) => n.kind === 'image')!;
+    expect(node.props.containerWidth).toBeCloseTo(200);
+    rt.tick(0.5);
+    expect(node.props.containerWidth).toBeCloseTo(300);
   });
 });

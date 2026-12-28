@@ -13,6 +13,11 @@ export type ElementKind =
   | 'text'
   | 'reloadableImage'
   | 'reloadableText'
+  | 'reloadableVideo'
+  | 'reloadableAudio'
+  | 'reloadableScrollingText'
+  | 'statusText'
+  | 'container'
   | 'menu';
 
 /** Un pas d'animation : une propriété interpolée dans un `<set>`. */
@@ -122,6 +127,19 @@ export interface ResolvedProps {
   fontSize?: number;
   backgroundColor?: string;
   backgroundAlpha?: number;
+  /** Conteneur de rognage (coordonnées du layout) ; largeur/hauteur ≤ 0 = pas de rognage. */
+  containerX: number;
+  containerY: number;
+  containerWidth: number;
+  containerHeight: number;
+  /** Reflet : chaîne contenant `top`/`bottom`/`left`/`right` (vide = aucun). */
+  reflection: string;
+  reflectionDistance: number;
+  /** Hauteur/largeur du reflet en fraction de l'original (défaut format : 0,25). */
+  reflectionScale: number;
+  reflectionAlpha: number;
+  /** Décalage courant du texte défilant (px du layout, ≤ 0). */
+  scrollOffset: number;
 }
 
 /**
@@ -155,6 +173,41 @@ export function parseNumber(raw: string | undefined, fallback: number): number {
   if (raw === undefined) return fallback;
   const n = Number.parseFloat(raw);
   return Number.isFinite(n) ? n : fallback;
+}
+
+/** Drapeaux déduits de l'attribut `mode` d'un élément rechargeable ou d'un menu. */
+export interface ModeFlags {
+  system: boolean;
+  layout: boolean;
+  common: boolean;
+  menu: boolean;
+}
+
+/**
+ * Analyse l'attribut `mode` selon les règles du format (vérifiées dans le
+ * parseur d'origine) :
+ * - `system` → system ; `layout` → layout ; `common` → common ;
+ * - `systemlayout` → system + layout ; `commonlayout` → common + layout ;
+ * - `menu` → menu (présent dans le format, sans effet de résolution).
+ * Absent ou inconnu : aucun drapeau (résolution par défaut).
+ */
+export function parseModeFlags(mode: string | undefined): ModeFlags {
+  switch ((mode ?? '').trim().toLowerCase()) {
+    case 'system':
+      return { system: true, layout: false, common: false, menu: false };
+    case 'layout':
+      return { system: false, layout: true, common: false, menu: false };
+    case 'common':
+      return { system: false, layout: false, common: true, menu: false };
+    case 'systemlayout':
+      return { system: true, layout: true, common: false, menu: false };
+    case 'commonlayout':
+      return { system: false, layout: true, common: true, menu: false };
+    case 'menu':
+      return { system: false, layout: false, common: false, menu: true };
+    default:
+      return { system: false, layout: false, common: false, menu: false };
+  }
 }
 
 /** Découpe un filtre playlist (`"a,b, c"`) en noms normalisés. */

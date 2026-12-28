@@ -1,0 +1,90 @@
+import { describe, it, expect } from 'vitest';
+import {
+  aspectRatioString,
+  attractConfigFromConf,
+  cyclePlaylistsFromConf,
+  fixedResLayoutsFromConf,
+  layoutFileCandidates,
+  monitorLayoutCandidates,
+  mediaOverridesFromConf,
+  menuSortFromConf,
+  parseSettingsConf,
+} from '../../theme-engine/settings';
+
+describe('settings.conf du thème', () => {
+  it('parse les paires clé = valeur, ignore commentaires et lignes vides', () => {
+    const conf = parseSettingsConf(
+      ['# commentaire', '', 'layout = Arcades', 'attractModeTime=19', '; autre', 'ligne sans egal', 'media.video = collections/custom/videos'].join('\n')
+    );
+    expect(conf.layout).toBe('Arcades');
+    expect(conf.attractModeTime).toBe('19');
+    expect(conf['media.video']).toBe('collections/custom/videos');
+    expect(Object.keys(conf)).toHaveLength(3);
+  });
+
+  it('attractConfigFromConf : conversions (ms -> s, plages de lancement)', () => {
+    const cfg = attractConfigFromConf(
+      parseSettingsConf(
+        [
+          'attractModeTime = 30',
+          'attractModeNextTime = 10',
+          'attractModePlaylistTime = 0',
+          'attractModeMinTime = 200',
+          'attractModeMaxTime = 2000',
+          'attractModeFast = true',
+          'attractModeLaunch = true',
+          'attractModeLaunchMinMaxScrolls = 5,3',
+        ].join('\n')
+      )
+    );
+    expect(cfg.time).toBe(30);
+    expect(cfg.nextTime).toBe(10);
+    expect(cfg.playlistTime).toBe(0);
+    expect(cfg.minScrollTime).toBeCloseTo(0.2);
+    expect(cfg.maxScrollTime).toBeCloseTo(2);
+    expect(cfg.fast).toBe(true);
+    expect(cfg.launch).toBe(true);
+    // La plage est normalisée (min <= max).
+    expect(cfg.launchMinScrolls).toBe(3);
+    expect(cfg.launchMaxScrolls).toBe(5);
+  });
+
+  it('attractConfigFromConf : conf vide -> aucun remplacement', () => {
+    expect(attractConfigFromConf({})).toEqual({});
+  });
+
+  it('cyclePlaylist et media.* ', () => {
+    const conf = parseSettingsConf('cyclePlaylist = favorites, lastplayed\nmedia.logo = assets/logos\nmedia.video = assets/videos');
+    expect(cyclePlaylistsFromConf(conf)).toEqual(['favorites', 'lastplayed']);
+    expect(cyclePlaylistsFromConf({})).toBeUndefined();
+    expect(mediaOverridesFromConf(conf)).toEqual({ logo: 'assets/logos', video: 'assets/videos' });
+    expect(fixedResLayoutsFromConf(conf)).toBe(false);
+    expect(fixedResLayoutsFromConf(parseSettingsConf('fixedResLayouts = true'))).toBe(true);
+  });
+});
+
+describe('fichiers layout candidats', () => {
+  it('aspectRatioString réduit le ratio', () => {
+    expect(aspectRatioString(1920, 1080)).toBe('16x9');
+    expect(aspectRatioString(1024, 768)).toBe('4x3');
+    expect(aspectRatioString(2560, 1080)).toBe('64x27');
+    expect(aspectRatioString(1280, 800)).toBe('8x5');
+  });
+
+  it('ordre : variante de ratio, puis layout.xml, fichiers écran en repli', () => {
+    expect(layoutFileCandidates('16x9', false)).toEqual([
+      'layout 16x9.xml',
+      'layout.xml',
+      'layout 16x9 - 0.xml',
+      'layout - 0.xml',
+    ]);
+    expect(layoutFileCandidates('16x9', true)[0]).toBe('16x9layout.xml');
+    expect(monitorLayoutCandidates('16x9')).toEqual(['layout 16x9 - 0.xml', 'layout - 0.xml']);
+  });
+
+  it('list.menuSort : year, title, ou absent', () => {
+    expect(menuSortFromConf(parseSettingsConf('list.menuSort = year'))).toBe('year');
+    expect(menuSortFromConf(parseSettingsConf('list.menuSort = title'))).toBe('title');
+    expect(menuSortFromConf(parseSettingsConf('layout = Arcades'))).toBeUndefined();
+  });
+});

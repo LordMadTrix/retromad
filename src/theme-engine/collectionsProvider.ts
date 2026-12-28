@@ -17,7 +17,20 @@ import { Company, Game, System } from '../types/core';
 import { resolveMediaUrl } from '../utils/media';
 import { EngineItem } from './runtime';
 
-export type PlaylistName = 'all' | 'favorites';
+/**
+ * Identifiant de playlist : `all`, `favorites`, `lastplayed` ou
+ * `genre:<genre>`. Le `name` d'une définition est le nom au sens du
+ * format (celui que les filtres `playlist="…"` des thèmes comparent).
+ */
+export type PlaylistName = string;
+
+export interface PlaylistDef {
+  id: PlaylistName;
+  name: string;
+}
+
+/** Tris de collection supportés (équivalents `list.menuSort` du format). */
+export type GameSort = 'title' | 'year';
 
 function firstLetterOf(title: string): string {
   const m = title.trim().match(/[A-Za-z0-9]/);
@@ -50,12 +63,13 @@ export function gameToEngineItem(game: Game, system?: System): EngineItem {
       rating: md.rating !== undefined ? String(md.rating) : undefined,
       firstLetter: firstLetterOf(game.cleanTitle || game.title),
       playCount: String(game.playCount ?? 0),
-      isFavorite: game.favorite ? 'true' : 'false',
-      isLastPlayed: game.lastPlayed ? 'true' : 'false',
+      isFavorite: game.favorite ? 'yes' : 'no',
+      isLastPlayed: game.lastPlayed ? 'yes' : 'no',
       lastPlayed: game.lastPlayed,
       timeSpent: game.playTimeMinutes !== undefined ? String(game.playTimeMinutes) : undefined,
       story: md.synopsis,
       file: game.filename,
+      fileBase: game.filename.replace(/\.[^.]*$/, ''),
     },
     media: {
       logo: mediaUrl(game.media?.wheel),
@@ -74,6 +88,7 @@ export function systemToEngineItem(system: System, gameCount: number): EngineIte
   return {
     id: `system:${system.id}`,
     name: system.name,
+    isCollection: true,
     metadata: {
       title: system.name,
       year: String(system.releaseYear),
@@ -93,6 +108,7 @@ export function companyToEngineItem(company: Company, _systemCount: number, game
   return {
     id: `company:${company.id}`,
     name: company.name,
+    isCollection: true,
     metadata: {
       title: company.name,
       year: String(company.founded),
@@ -156,17 +172,61 @@ export function buildCompanyItems(data: LibraryData, companyId: string): EngineI
     .map((s) => systemToEngineItem(s, counts.get(s.id) ?? 0));
 }
 
-/** Niveau 2 : jeux d'un système, triés par titre, playlist complète ou favoris. */
+/**
+ * Playlists disponibles pour un système : complète, favoris, dernièrement
+ * joués (si l'historique existe) et une playlist par genre présent —
+ * les playlists par métadonnée du format.
+ */
+export function buildPlaylistDefs(data: LibraryData, systemId: string): PlaylistDef[] {
+  const games = data.games.filter((g) => g.systemId === systemId);
+  const defs: PlaylistDef[] = [{ id: 'all', name: 'all' }];
+  // Favoris seulement si au moins un jeu est favori (évite un menu vide,
+  // comme pour lastplayed conditionné à l'historique).
+  if (games.some((g) => g.favorite)) defs.push({ id: 'favorites', name: 'favorites' });
+  if (games.some((g) => g.lastPlayed)) defs.push({ id: 'lastplayed', name: 'lastplayed' });
+  const genres = new Set<string>();
+  for (const g of games) {
+    for (const genre of g.metadata?.genres ?? []) {
+      if (genre.trim()) genres.add(genre.trim());
+    }
+  }
+  for (const genre of [...genres].sort((a, b) => a.localeCompare(b))) {
+    defs.push({ id: `genre:${genre}`, name: genre });
+  }
+  return defs;
+}
+
+/** Niveau 2 : jeux d'un système pour une playlist donnée. */
 export function buildGameItems(
   data: LibraryData,
   systemId: string,
-  playlist: PlaylistName
+  playlist: PlaylistName,
+  sort: GameSort = 'title'
 ): EngineItem[] {
   const system = data.systems.find((s) => s.id === systemId);
-  return data.games
-    .filter((g) => g.systemId === systemId && (playlist === 'all' || g.favorite))
-    .sort((a, b) => (a.cleanTitle || a.title).localeCompare(b.cleanTitle || b.title))
-    .map((g) => gameToEngineItem(g, system));
+  let games = data.games.filter((g) => g.systemId === systemId);
+  if (playlist === 'favorites') {
+    games = games.filter((g) => g.favorite);
+  } else if (playlist === 'lastplayed') {
+    games = games
+      .filter((g) => g.lastPlayed)
+      .sort((a, b) => String(b.lastPlayed).localeCompare(String(a.lastPlayed)));
+    return games.map((g) => gameToEngineItem(g, system));
+  } else if (playlist.startsWith('genre:')) {
+    const genre = playlist.slice('genre:'.length);
+    games = games.filter((g) => (g.metadata?.genres ?? []).some((x) => x.trim() === genre));
+  }
+  const byTitle = (a: Game, b: Game) => (a.cleanTitle || a.title).localeCompare(b.cleanTitle || b.title);
+  if (sort === 'year') {
+    games.sort(
+      (a, b) =>
+        String(a.metadata?.releaseDate ?? '9999').localeCompare(String(b.metadata?.releaseDate ?? '9999')) ||
+        byTitle(a, b)
+    );
+  } else {
+    games.sort(byTitle);
+  }
+  return games.map((g) => gameToEngineItem(g, system));
 }
 
 /** Retrouve le jeu source d'un item (ou undefined). */

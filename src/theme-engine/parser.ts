@@ -42,6 +42,11 @@ const ELEMENT_KINDS = new Set([
   'text',
   'reloadableImage',
   'reloadableText',
+  'reloadableVideo',
+  'reloadableAudio',
+  'reloadableScrollingText',
+  'statusText',
+  'container',
   'menu',
 ]);
 
@@ -247,6 +252,27 @@ function parseMenu(node: XmlNode, warnings: string[]): MenuDef {
   if (rawItems.length === 0 && menuType === 'custom') {
     warnings.push('Menu custom sans aucun <item> : navigation impossible.');
   }
+  if (rawItems.length === 0 && menuType === 'vertical') {
+    // Menu vertical « préconstruit » du format : aucun emplacement n'est
+    // défini par le thème, la liste défilante les génère. On synthétise
+    // 9 emplacements (-4..+4) échelonnés verticalement : le pas vaut la
+    // hauteur d'item (itemDefaults.height, sinon fontSize, sinon 50)
+    // augmentée de l'espacement (`spacing`, appliqué entre items).
+    const spacing = parseNumber(itemDefaults.spacing, 0);
+    const itemHeight =
+      parseNumber(itemDefaults.height, 0) ||
+      parseNumber(itemDefaults.fontSize, 0) ||
+      50;
+    const pitch = itemHeight + spacing;
+    for (let rel = -4; rel <= 4; rel++) {
+      items.push({
+        relativeIndex: rel,
+        selected: rel === 0,
+        props: { yOffset: String(rel * pitch) },
+        animations: [],
+      });
+    }
+  }
   return {
     menuIndex: parseNumber(attrs.menuIndex, 0),
     type: menuType,
@@ -265,6 +291,22 @@ function parseMenu(node: XmlNode, warnings: string[]): MenuDef {
     itemDefaults,
     itemDefaultsAnimations,
     items,
+  };
+}
+
+/**
+ * Fusionne un sur-layout d'écran (fichier « - 0 ») dans le layout
+ * principal, comme le fait RetroFE : les éléments du sur-layout
+ * s'AJOUTENT à la scène, ses sons ne remplissent que les clés
+ * absentes, et les attributs de scène (taille, police) restent ceux
+ * du layout principal.
+ */
+export function mergeLayouts(main: ThemeLayout, extra: ThemeLayout): ThemeLayout {
+  return {
+    ...main,
+    elements: [...main.elements, ...extra.elements],
+    sounds: { ...extra.sounds, ...main.sounds },
+    warnings: [...main.warnings, ...extra.warnings],
   };
 }
 

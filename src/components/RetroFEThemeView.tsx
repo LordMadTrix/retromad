@@ -15,16 +15,29 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Company, Game, System } from '../types';
 import { formatTauriMediaUrl } from '../services/tauriApi';
-import { parseLayout } from '../theme-engine/parser';
+import { mergeLayouts, parseLayout } from '../theme-engine/parser';
 import { ThemeLayout } from '../theme-engine/model';
-import { EngineItem, RenderNode, ThemeRuntime } from '../theme-engine/runtime';
-import { ThemeMediaResolver } from '../theme-engine/mediaResolver';
+import { EngineItem, RenderNode, RuntimeHost, ThemeRuntime } from '../theme-engine/runtime';
+import { ThemeMediaResolver, canonicalTextType } from '../theme-engine/mediaResolver';
+import {
+  aspectRatioString,
+  attractConfigFromConf,
+  cyclePlaylistsFromConf,
+  fixedResLayoutsFromConf,
+  layoutFileCandidates,
+  monitorLayoutCandidates,
+  mediaOverridesFromConf,
+  menuSortFromConf,
+  parseSettingsConf,
+  skipListFromConf,
+} from '../theme-engine/settings';
 import {
   LibraryData,
   PlaylistName,
   buildCompanyItems,
   buildGameItems,
   buildMainItems,
+  buildPlaylistDefs,
   companyOfItem,
   gameOfItem,
   systemOfItem,
@@ -101,6 +114,22 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
   const splashRuntimeRef = useRef<ThemeRuntime | null>(null);
   const resolverRef = useRef<ThemeMediaResolver | null>(null);
   const layoutRef = useRef<ThemeLayout | null>(null);
+  // V2 : settings.conf du thème, layout actif (thème ou surcharge de
+  // collection), hôte du runtime et texte d'état (statusText).
+  const settingsRef = useRef<Record<string, string>>({});
+  const layoutBaseRef = useRef<string>('');
+  const mainLayoutRef = useRef<ThemeLayout | null>(null);
+  const layoutCacheRef = useRef(new Map<string, ThemeLayout>());
+  const fetchLayoutRef = useRef<((base: string) => Promise<ThemeLayout | null>) | null>(null);
+  const hostRef = useRef<RuntimeHost | null>(null);
+  const statusRef = useRef('');
+  const installedFontBasesRef = useRef(new Set<string>());
+  const swappingRef = useRef(false);
+  // Dernières versions des actions pilotées par le mode attract.
+  const cyclePlaylistRef = useRef<() => void>(() => {});
+  const ensureCollectionLayoutRef = useRef<() => Promise<void>>(async () => {});
+  const cycleCollectionRef = useRef<() => void>(() => {});
+  const attractLaunchRef = useRef<() => void>(() => {});
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const propsRef = useRef(props);
@@ -108,6 +137,15 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
   const launchedRef = useRef(false);
   const loadStartedRef = useRef(false);
   const videoTokensRef = useRef(new Map<string, number>());
+  // Largeurs de texte déjà rapportées au runtime (textes défilants).
+  const textWidthsRef = useRef(new Map<string, number>());
+  // Textes lus depuis des fichiers (types story…), indexés par type.
+  const fileTextsRef = useRef<Record<string, string>>({});
+  const fileTextCacheRef = useRef(new Map<string, string | null>());
+  // Demande de revérification de layout pendant un échange en cours.
+  const pendingLayoutRecheckRef = useRef(false);
+  // Dimensions naturelles des médias (pour reflet/container sans taille explicite).
+  const [naturalDims, setNaturalDims] = useState<Record<string, { w: number; h: number }>>({});
   // Items de menu dont l'image a échoué : repli sur le nom en texte.
   const [failedMediaKeys, setFailedMediaKeys] = useState<ReadonlySet<string>>(new Set());
 
@@ -120,11 +158,24 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       const src = layoutRef.current?.sounds[type];
       const resolver = resolverRef.current;
       if (!src || !resolver) return;
+      const volume = Math.max(0, Math.min(1, p.soundVolume ?? 0.8));
       const audio = new Audio(resolver.themeAssetUrl(src));
-      audio.volume = Math.max(0, Math.min(1, p.soundVolume ?? 0.8));
+      audio.volume = volume;
+      // Repli du format : un son absent du dossier de layout surchargé
+      // est cherché dans le dossier du thème.
+      audio.addEventListener(
+        'error',
+        () => {
+          if (layoutBaseRef.current === themeBase) return;
+          const fallback = new Audio(resolver.themeBaseAssetUrl(src));
+          fallback.volume = volume;
+          void fallback.play().catch(() => undefined);
+        },
+        { once: true }
+      );
       void audio.play().catch(() => undefined);
     },
-    []
+    [themeBase]
   );
 
   const currentItems = useCallback((): { items: EngineItem[]; name: string } => {
@@ -136,9 +187,31 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       return { items: buildCompanyItems(data, nav.companyId), name: company?.name ?? 'Systèmes' };
     }
     if (nav.level === 2 && nav.systemId) {
-      return { items: buildGameItems(data, nav.systemId, nav.playlist), name: nav.systemName };
+      const sort = menuSortFromConf(settingsRef.current);
+      return { items: buildGameItems(data, nav.systemId, nav.playlist, sort), name: nav.systemName };
     }
     return { items: [], name: 'Main' };
+  }, []);
+
+  /** Item de la collection parente (pour les textes `mode="system"`). */
+  const parentItem = useCallback((): EngineItem | null => {
+    const nav = navRef.current;
+    const data = dataRef.current;
+    if (nav.level === 2 && nav.companyId && nav.systemId) {
+      return buildCompanyItems(data, nav.companyId).find((i) => i.id === `system:${nav.systemId}`) ?? null;
+    }
+    if (nav.level === 1 && nav.companyId) {
+      return buildMainItems(data).find((i) => i.id === `company:${nav.companyId}`) ?? null;
+    }
+    return null;
+  }, []);
+
+  /** Nom de playlist au sens du format (filtres des thèmes) pour l'id courant. */
+  const playlistDisplayName = useCallback((): string => {
+    const nav = navRef.current;
+    if (nav.level !== 2 || !nav.systemId) return 'all';
+    const def = buildPlaylistDefs(dataRef.current, nav.systemId).find((d) => d.id === nav.playlist);
+    return def?.name ?? 'all';
   }, []);
 
   const syncHud = useCallback(() => {
@@ -149,10 +222,10 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       name: rt.collectionName,
       index: rt.selectedIndex,
       size: rt.collection.length,
-      playlist: nav.playlist,
+      playlist: playlistDisplayName(),
       level: nav.level,
     });
-  }, []);
+  }, [playlistDisplayName]);
 
   const applyCollection = useCallback(
     (keepSelection = false) => {
@@ -166,55 +239,221 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
     [currentItems, syncHud]
   );
 
+  /** Nom de la collection courante au sens des chemins du format (`collections/<nom>/…`). */
+  const collectionPathName = useCallback((): string => {
+    const nav = navRef.current;
+    const data = dataRef.current;
+    if (nav.level === 1 && nav.companyId) {
+      return data.companies.find((c) => c.id === nav.companyId)?.name ?? 'Main';
+    }
+    if (nav.level === 2 && nav.systemId) return nav.systemName;
+    return 'Main';
+  }, []);
+
+  /** Installe les polices du layout actif en @font-face (une fois par dossier de layout). */
+  const installFonts = useCallback(
+    (layout: ThemeLayout) => {
+      const resolver = resolverRef.current;
+      if (!resolver) return;
+      const base = layoutBaseRef.current;
+      if (installedFontBasesRef.current.has(base)) return;
+      installedFontBasesRef.current.add(base);
+      const fontPaths = new Set<string>();
+      if (layout.font) fontPaths.add(layout.font);
+      for (const el of layout.elements) if (el.props.font) fontPaths.add(el.props.font);
+      if (fontPaths.size === 0) return;
+      const css = [...fontPaths]
+        .map(
+          (f) =>
+            `@font-face { font-family: '${fontFamilyFor(f)}'; src: url('${resolver.themeAssetUrl(f)}'); }`
+        )
+        .join('\n');
+      const styleEl = document.createElement('style');
+      styleEl.dataset.retrofeTheme = themeName;
+      styleEl.textContent = css;
+      document.head.appendChild(styleEl);
+      // Repli du format : une police absente du dossier de layout
+      // surchargé est cherchée dans le dossier du thème.
+      if (base !== themeBase) {
+        for (const f of fontPaths) {
+          const family = fontFamilyFor(f);
+          const face = new FontFace(family, `url('${resolver.themeAssetUrl(f)}')`);
+          face
+            .load()
+            .then((loaded) => document.fonts.add(loaded))
+            .catch(() => {
+              const fallback = new FontFace(family, `url('${resolver.themeBaseAssetUrl(f)}')`);
+              fallback
+                .load()
+                .then((loaded) => document.fonts.add(loaded))
+                .catch(() => undefined);
+            });
+        }
+      }
+    },
+    [themeName, themeBase]
+  );
+
+  /**
+   * Surcharge de layout par collection : si le thème fournit
+   * `collections/<collection>/layout/`, son layout remplace celui du
+   * thème pour cette collection (repli par fichier sur le layout du
+   * thème, comme le moteur d'origine). Échange le runtime à chaud.
+   */
+  const ensureCollectionLayout = useCallback(async () => {
+    const fetchLayout = fetchLayoutRef.current;
+    if (!fetchLayout || phaseRef.current !== 'main') return;
+    if (swappingRef.current) {
+      // Un échange est en cours : revérifier à son terme avec l'état frais.
+      pendingLayoutRecheckRef.current = true;
+      return;
+    }
+    const pathName = collectionPathName();
+    // Cible : la surcharge de la collection si elle existe, sinon le
+    // layout du thème (restauration en quittant une collection surchargée).
+    let desiredBase = themeBase;
+    let layout: ThemeLayout | undefined = mainLayoutRef.current ?? undefined;
+    if (pathName) {
+      const overrideBase = `${themeBase}collections/${pathName.split('/').map(encodeURIComponent).join('/')}/layout/`;
+      let override = layoutCacheRef.current.get(overrideBase);
+      if (!override) {
+        override = (await fetchLayout(overrideBase)) ?? undefined;
+        if (override) layoutCacheRef.current.set(overrideBase, override);
+      }
+      if (override) {
+        desiredBase = overrideBase;
+        layout = override;
+      }
+    }
+    if (desiredBase === layoutBaseRef.current) return;
+    swappingRef.current = true;
+    try {
+      if (!layout || !hostRef.current) return;
+      const old = runtimeRef.current;
+      layoutBaseRef.current = desiredBase;
+      installFonts(layout);
+      const rt = new ThemeRuntime(layout, hostRef.current);
+      rt.configureAttract(attractConfigFromConf(settingsRef.current));
+      if (old) {
+        rt.setCollection(old.collection, old.collectionName, { keepSelection: true });
+        rt.selectedIndex = Math.min(old.selectedIndex, Math.max(0, old.collection.length - 1));
+        rt.setPlaylist(old.playlistName);
+        rt.menuDepth = old.menuDepth;
+        // L'échange de layout ne doit pas couper le mode attract.
+        rt.transferAttractFrom(old);
+      }
+      runtimeRef.current = rt;
+      layoutRef.current = layout;
+      setLayout(layout);
+      rt.enter();
+    } finally {
+      swappingRef.current = false;
+      if (pendingLayoutRecheckRef.current) {
+        pendingLayoutRecheckRef.current = false;
+        void ensureCollectionLayoutRef.current();
+      }
+    }
+  }, [themeBase, collectionPathName, installFonts]);
+
   // ------------------------------------------------------------ chargement
   useEffect(() => {
     if (loadStartedRef.current) return;
     loadStartedRef.current = true;
     let cancelled = false;
     (async () => {
+      layoutBaseRef.current = themeBase;
       const resolver = new ThemeMediaResolver(() => ({
         themeBaseUrl: themeBase,
+        layoutBaseUrl: layoutBaseRef.current,
         collectionName: runtimeRef.current?.collectionName ?? 'Main',
-        playlistName: navRef.current.playlist,
+        collectionPathName: collectionPathName(),
+        playlistName: playlistDisplayName(),
+        mediaOverrides: mediaOverridesFromConf(settingsRef.current),
         collectionSize: runtimeRef.current?.collection.length ?? 0,
         collectionIndex: runtimeRef.current?.selectedIndex ?? 0,
+        parentItem: parentItem(),
+        fileTexts: fileTextsRef.current,
       }));
       resolverRef.current = resolver;
       try {
-        const resp = await fetch(`${themeBase}layout.xml`);
-        if (!resp.ok) throw new Error(`layout.xml introuvable (HTTP ${resp.status})`);
-        const xml = await resp.text();
-        const mainLayout = parseLayout(xml);
-        if (mainLayout.elements.length === 0) {
-          throw new Error('layout.xml ne contient aucun élément affichable.');
+        // settings.conf optionnel du thème (media.*, attractMode*, cyclePlaylist…).
+        let conf: Record<string, string> = {};
+        try {
+          const sresp = await fetch(`${themeBase}settings.conf`);
+          if (sresp.ok) conf = parseSettingsConf(await sresp.text());
+        } catch {
+          conf = {};
+        }
+        settingsRef.current = conf;
+
+        // Choix du fichier layout : variante de ratio d'abord (format),
+        // puis layout.xml. Les fichiers « - 0 » sont des sur-layouts
+        // ADDITIFS (badges, rideaux) : fusionnés après coup, jamais
+        // choisis comme layout principal.
+        const ratio = aspectRatioString(window.innerWidth, window.innerHeight);
+        const candidates = layoutFileCandidates(ratio, fixedResLayoutsFromConf(conf));
+        const monitorCandidates = monitorLayoutCandidates(ratio);
+        const fetchOne = async (base: string, file: string): Promise<ThemeLayout | null> => {
+          try {
+            const resp = await fetch(base + file.split('/').map(encodeURIComponent).join('/'));
+            if (!resp.ok) return null;
+            const parsed = parseLayout(await resp.text());
+            return parsed.elements.length > 0 ? parsed : null;
+          } catch {
+            return null;
+          }
+        };
+        const fetchLayout = async (base: string): Promise<ThemeLayout | null> => {
+          for (const cand of candidates) {
+            const parsed = await fetchOne(base, cand);
+            if (!parsed) continue;
+            // Sur-layout d'écran 0 (additif chez RetroFE) : fusionné
+            // quand il existe et diffère du fichier principal choisi.
+            for (const mon of monitorCandidates) {
+              if (mon === cand) continue;
+              const extra = await fetchOne(base, mon);
+              if (extra) return mergeLayouts(parsed, extra);
+            }
+            return parsed;
+          }
+          return null;
+        };
+        fetchLayoutRef.current = fetchLayout;
+
+        const mainLayout = await fetchLayout(themeBase);
+        if (!mainLayout) {
+          throw new Error('aucun layout lisible (layout.xml ni variante de ratio).');
         }
         if (cancelled) return;
         layoutRef.current = mainLayout;
+        mainLayoutRef.current = mainLayout;
+        layoutCacheRef.current.set(themeBase, mainLayout);
         setLayout(mainLayout);
+        installFonts(mainLayout);
 
-        // Polices du thème en @font-face.
-        const fontPaths = new Set<string>();
-        if (mainLayout.font) fontPaths.add(mainLayout.font);
-        for (const el of mainLayout.elements) if (el.props.font) fontPaths.add(el.props.font);
-        const css = [...fontPaths]
-          .map(
-            (f) =>
-              `@font-face { font-family: '${fontFamilyFor(f)}'; src: url('${resolver.themeAssetUrl(f)}'); }`
-          )
-          .join('\n');
-        const styleEl = document.createElement('style');
-        styleEl.dataset.retrofeTheme = themeName;
-        styleEl.textContent = css;
-        document.head.appendChild(styleEl);
-
-        const host = {
-          resolveReloadable: (el: Parameters<ThemeMediaResolver['resolveReloadable']>[0], item: EngineItem | null) =>
-            resolver.resolveReloadable(el, item),
+        const host: RuntimeHost = {
+          resolveReloadable: (
+            el: Parameters<ThemeMediaResolver['resolveReloadable']>[0],
+            item: EngineItem | null,
+            opts?: { failedUrls?: string[] }
+          ) => resolver.resolveReloadable(el, item, opts),
           resolveMenuItemMedia: (menu: Parameters<ThemeMediaResolver['resolveMenuItemMedia']>[0], item: EngineItem) =>
             resolver.resolveMenuItemMedia(menu, item),
           playSound,
+          getStatusText: () => statusRef.current,
+          onAttractCyclePlaylist: () => {
+            runtimeRef.current?.attractDriven(() => cyclePlaylistRef.current());
+          },
+          onAttractCycleCollection: () => {
+            runtimeRef.current?.attractDriven(() => cycleCollectionRef.current());
+          },
+          onAttractLaunch: () => {
+            attractLaunchRef.current();
+          },
         };
+        hostRef.current = host;
         const rt = new ThemeRuntime(mainLayout, host);
+        rt.configureAttract(attractConfigFromConf(conf));
         runtimeRef.current = rt;
         const { items, name } = currentItems();
         rt.setCollection(items, name);
@@ -289,6 +528,21 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
   }, [phase]);
 
   // ------------------------------------------------------------ navigation
+  /** Lance le jeu courant (chaîne de lancement existante de RetroMad). */
+  const launchCurrentGame = useCallback(() => {
+    const rt = runtimeRef.current;
+    if (!rt) return;
+    const item = rt.currentItem();
+    if (!item) return;
+    const game = gameOfItem(dataRef.current, item);
+    if (!game) return;
+    rt.confirmSelection();
+    rt.gameEnter();
+    statusRef.current = `Lancement : ${game.cleanTitle || game.title}`;
+    launchedRef.current = true;
+    window.setTimeout(() => propsRef.current.onLaunchGame(game), 700);
+  }, []);
+
   const descend = useCallback(() => {
     const rt = runtimeRef.current;
     if (!rt) return;
@@ -306,7 +560,9 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       rt.dispatch('onMenuEnter');
       rt.dispatch('onPlaylistEnter');
       rt.confirmSelection();
+      statusRef.current = company.name;
       syncHud();
+      void ensureCollectionLayout();
     } else if (nav.level === 1) {
       const system = systemOfItem(dataRef.current, item);
       if (!system) return;
@@ -321,16 +577,13 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       rt.dispatch('onMenuEnter');
       rt.dispatch('onPlaylistEnter');
       rt.confirmSelection();
+      statusRef.current = system.name;
       syncHud();
+      void ensureCollectionLayout();
     } else {
-      const game = gameOfItem(dataRef.current, item);
-      if (!game) return;
-      rt.confirmSelection();
-      rt.gameEnter();
-      launchedRef.current = true;
-      window.setTimeout(() => propsRef.current.onLaunchGame(game), 700);
+      launchCurrentGame();
     }
-  }, [applyCollection, syncHud]);
+  }, [applyCollection, syncHud, ensureCollectionLayout, launchCurrentGame]);
 
   const ascend = useCallback(() => {
     const rt = runtimeRef.current;
@@ -353,19 +606,123 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
     const restore = nav.selectionStack.pop() ?? 0;
     applyCollection();
     rt.jumpTo(restore, 'onMenuEnter');
+    statusRef.current = rt.collectionName;
     syncHud();
-  }, [applyCollection, syncHud]);
+    void ensureCollectionLayout();
+  }, [applyCollection, syncHud, ensureCollectionLayout]);
 
-  const cyclePlaylist = useCallback(() => {
+  /**
+   * Bascule de playlist : parcourt les playlists du système (complète,
+   * favoris, dernièrement joués, par genre). Si le settings.conf du thème
+   * définit `cyclePlaylist`, seules les playlists nommées sont parcourues.
+   * `forAttract` applique en plus la liste d'exclusion de l'attract.
+   */
+  const cyclePlaylist = useCallback(
+    (forAttract = false, dir: 1 | -1 = 1) => {
+      const rt = runtimeRef.current;
+      const nav = navRef.current;
+      if (!rt || nav.level !== 2 || !nav.systemId) return;
+      let defs = buildPlaylistDefs(dataRef.current, nav.systemId);
+      const cycleNames = cyclePlaylistsFromConf(settingsRef.current);
+      if (cycleNames) {
+        // L'ordre de parcours est celui déclaré par cyclePlaylist.
+        const ordered: typeof defs = [];
+        for (const name of cycleNames) {
+          const d = defs.find((x) => x.name.toLowerCase() === name.toLowerCase());
+          if (d && !ordered.includes(d)) ordered.push(d);
+        }
+        if (ordered.length > 0) defs = ordered;
+      }
+      if (forAttract) {
+        const skip = skipListFromConf(settingsRef.current, 'attractModeSkipPlaylist');
+        const filtered = defs.filter((d) => !skip.includes(d.name.toLowerCase()));
+        if (filtered.length > 0) defs = filtered;
+      }
+      if (defs.length <= 1) return;
+      const idx = defs.findIndex((d) => d.id === nav.playlist);
+      const next = defs[(((idx + dir) % defs.length) + defs.length) % defs.length];
+      nav.playlist = next.id;
+      rt.changePlaylist(next.name, dir);
+      statusRef.current = `Playlist : ${next.name === 'all' ? 'tous les jeux' : next.name}`;
+      applyCollection();
+      syncHud();
+    },
+    [applyCollection, syncHud]
+  );
+
+  /**
+   * Bascule de collection pilotée par l'attract : système suivant de la
+   * même firme (niveau jeux), firme suivante (niveau systèmes), ou
+   * entrée dans la firme suivante (niveau Main).
+   */
+  const cycleCollection = useCallback(() => {
     const rt = runtimeRef.current;
     const nav = navRef.current;
-    if (!rt || nav.level !== 2 || !nav.systemId) return;
-    const next: PlaylistName = nav.playlist === 'all' ? 'favorites' : 'all';
-    nav.playlist = next;
-    rt.changePlaylist(next);
-    applyCollection();
-    syncHud();
-  }, [applyCollection, syncHud]);
+    const data = dataRef.current;
+    if (!rt) return;
+    const skip = skipListFromConf(settingsRef.current, 'attractModeSkipCollection');
+    const notSkipped = (name: string) => !skip.includes(name.toLowerCase());
+    if (nav.level === 2 && nav.companyId && nav.systemId) {
+      const systems = buildCompanyItems(data, nav.companyId).filter((i) => notSkipped(i.name));
+      if (systems.length <= 1) return;
+      const idx = systems.findIndex((i) => i.id === `system:${nav.systemId}`);
+      const nextItem = systems[(idx + 1) % systems.length];
+      const system = systemOfItem(data, nextItem);
+      if (!system) return;
+      rt.dispatch('onMenuExit');
+      nav.systemId = system.id;
+      nav.systemName = system.name;
+      // La playlist repart sur la complète (celle du système précédent
+      // peut ne pas exister ici et viderait le menu).
+      nav.playlist = 'all';
+      rt.setPlaylist('all');
+      applyCollection();
+      rt.dispatch('onMenuEnter');
+      statusRef.current = system.name;
+      syncHud();
+      void ensureCollectionLayout();
+    } else if (nav.level === 1 && nav.companyId) {
+      const mains = buildMainItems(data).filter((i) => notSkipped(i.name));
+      if (mains.length <= 1) return;
+      const idx = mains.findIndex((i) => i.id === `company:${nav.companyId}`);
+      const nextItem = mains[(idx + 1) % mains.length];
+      const company = companyOfItem(data, nextItem);
+      if (!company) return;
+      rt.dispatch('onMenuExit');
+      nav.companyId = company.id;
+      applyCollection();
+      rt.dispatch('onMenuEnter');
+      statusRef.current = company.name;
+      syncHud();
+      void ensureCollectionLayout();
+    } else if (nav.level === 0) {
+      const mains = buildMainItems(data).filter((i) => notSkipped(i.name));
+      if (mains.length === 0) return;
+      rt.jumpTo((rt.selectedIndex + 1) % mains.length);
+      const item = rt.currentItem();
+      const company = item ? companyOfItem(data, item) : undefined;
+      if (!company) return;
+      rt.dispatch('onMenuExit');
+      nav.selectionStack.push(rt.selectedIndex);
+      nav.level = 1;
+      nav.companyId = company.id;
+      applyCollection();
+      rt.dispatch('onMenuEnter');
+      rt.dispatch('onPlaylistEnter');
+      statusRef.current = company.name;
+      syncHud();
+      void ensureCollectionLayout();
+    }
+  }, [applyCollection, syncHud, ensureCollectionLayout]);
+
+  // Publication des actions pour les rappels de l'attract (hôte du runtime).
+  ensureCollectionLayoutRef.current = ensureCollectionLayout;
+  cyclePlaylistRef.current = () => cyclePlaylist(true);
+  cycleCollectionRef.current = cycleCollection;
+  attractLaunchRef.current = () => {
+    if (navRef.current.level === 2) launchCurrentGame();
+    else descend();
+  };
 
   const toggleFavorite = useCallback(() => {
     const rt = runtimeRef.current;
@@ -377,20 +734,15 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
     if (game) propsRef.current.onToggleFavorite(game.id);
   }, []);
 
-  const letterJump = useCallback((dir: 1 | -1) => {
-    const rt = runtimeRef.current;
-    if (!rt || rt.collection.length === 0) return;
-    const items = rt.collection;
-    const cur = items[rt.selectedIndex]?.metadata.firstLetter;
-    for (let step = 1; step <= items.length; step++) {
-      const idx = (((rt.selectedIndex + dir * step) % items.length) + items.length) % items.length;
-      if (items[idx].metadata.firstLetter !== cur) {
-        rt.jumpTo(idx);
-        syncHud();
-        return;
-      }
-    }
-  }, [syncHud]);
+  /** Saut par métadonnée : lettre (PageUp/PageDown = genre). */
+  const letterJump = useCallback(
+    (dir: 1 | -1, key = 'firstLetter') => {
+      const rt = runtimeRef.current;
+      if (!rt) return;
+      if (rt.jumpByMetadata(key, dir)) syncHud();
+    },
+    [syncHud]
+  );
 
   const handleMove = useCallback(
     (delta: number) => {
@@ -402,6 +754,11 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
     [syncHud]
   );
 
+  // Orientation du menu principal : en vertical, Haut/Bas défilent et
+  // Gauche/Droite portent les sauts par lettre (convention du format).
+  const primaryOrientation =
+    layout?.elements.find((e) => e.kind === 'menu')?.menu?.orientation ?? 'horizontal';
+
   // ------------------------------------------------------------ clavier
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -410,22 +767,37 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
         return;
       }
       if (phaseRef.current !== 'main') return;
+      // Toute touche est une interaction : elle coupe le mode attract.
+      runtimeRef.current?.noteInteraction();
+      const vertical = primaryOrientation === 'vertical';
       switch (e.code) {
         case 'ArrowLeft':
           e.preventDefault();
-          handleMove(-1);
+          if (vertical) letterJump(-1);
+          else handleMove(-1);
           break;
         case 'ArrowRight':
           e.preventDefault();
-          handleMove(1);
+          if (vertical) letterJump(1);
+          else handleMove(1);
           break;
         case 'ArrowUp':
           e.preventDefault();
-          letterJump(-1);
+          if (vertical) handleMove(-1);
+          else letterJump(-1);
           break;
         case 'ArrowDown':
           e.preventDefault();
-          letterJump(1);
+          if (vertical) handleMove(1);
+          else letterJump(1);
+          break;
+        case 'PageUp':
+          e.preventDefault();
+          letterJump(-1, 'genre');
+          break;
+        case 'PageDown':
+          e.preventDefault();
+          letterJump(1, 'genre');
           break;
         case 'Enter':
         case 'NumpadEnter':
@@ -445,7 +817,7 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
           break;
         case 'Tab':
           e.preventDefault();
-          cyclePlaylist();
+          cyclePlaylist(false, e.shiftKey ? -1 : 1);
           break;
         default:
           break;
@@ -453,7 +825,7 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [ascend, cyclePlaylist, descend, endSplash, handleMove, letterJump, toggleFavorite]);
+  }, [ascend, cyclePlaylist, descend, endSplash, handleMove, letterJump, toggleFavorite, primaryOrientation]);
 
   // ------------------------------------------------------------ manette
   const padRef = useRef<{ buttons: boolean[]; axisAt: number; axisDir: number }>({
@@ -475,10 +847,15 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       padRef.current.buttons = pressed;
       return;
     }
-    if (edge(14)) handleMove(-1);
-    if (edge(15)) handleMove(1);
-    if (edge(12)) letterJump(-1);
-    if (edge(13)) letterJump(1);
+    const vertical = primaryOrientation === 'vertical';
+    // Tout bouton fraîchement pressé coupe le mode attract.
+    if (pressed.some((p, i) => p && !prev[i])) runtimeRef.current?.noteInteraction();
+    if (edge(14)) vertical ? letterJump(-1) : handleMove(-1);
+    if (edge(15)) vertical ? letterJump(1) : handleMove(1);
+    if (edge(12)) vertical ? handleMove(-1) : letterJump(-1);
+    if (edge(13)) vertical ? handleMove(1) : letterJump(1);
+    if (edge(4)) letterJump(-1, 'genre');
+    if (edge(5)) letterJump(1, 'genre');
     if (edge(0)) descend();
     if (edge(1)) ascend();
     if (edge(3)) toggleFavorite();
@@ -496,7 +873,7 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       padRef.current.axisDir = 0;
     }
     padRef.current.buttons = pressed;
-  }, [ascend, cyclePlaylist, descend, endSplash, handleMove, letterJump, toggleFavorite]);
+  }, [ascend, cyclePlaylist, descend, endSplash, handleMove, letterJump, toggleFavorite, primaryOrientation]);
 
   // ------------------------------------------------------------ divers
   useEffect(() => {
@@ -536,8 +913,192 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
     };
   }, [playSound]);
 
+  // Textes de fichiers (reloadableText/ScrollingText de type fichier,
+  // ex. `story`) : le format lit `medium_artwork/<type>/<jeu>.txt` dans
+  // la collection (ou `system_artwork/<type>.txt`). Lecture asynchrone
+  // par la vue, résultat passé au résolveur via le contexte.
+  useEffect(() => {
+    if (phase !== 'main' || !layout) return;
+    const rt = runtimeRef.current;
+    if (!rt) return;
+    const item = rt.currentItem();
+    const fileBase = item?.metadata.fileBase;
+    const pathName = collectionPathName();
+    const dataBase = themeBase.slice(0, themeBase.indexOf('/themes/') + 1);
+    for (const el of layout.elements) {
+      if (el.kind !== 'reloadableText' && el.kind !== 'reloadableScrollingText') continue;
+      const type = el.props.type ?? '';
+      if (!type || type === 'file' || canonicalTextType(type)) continue;
+      if (!fileBase) {
+        if (fileTextsRef.current[type]) {
+          fileTextsRef.current = { ...fileTextsRef.current, [type]: '' };
+          rt.refreshMedia();
+        }
+        continue;
+      }
+      const cacheKey = `${pathName}|${type}|${fileBase}`;
+      const cached = fileTextCacheRef.current.get(cacheKey);
+      if (cached !== undefined) {
+        const want = cached ?? '';
+        if (fileTextsRef.current[type] !== want) {
+          fileTextsRef.current = { ...fileTextsRef.current, [type]: want };
+          rt.refreshMedia();
+        }
+        continue;
+      }
+      fileTextCacheRef.current.set(cacheKey, null);
+      if (fileTextsRef.current[type]) {
+        fileTextsRef.current = { ...fileTextsRef.current, [type]: '' };
+        rt.refreshMedia();
+      }
+      const seg = pathName.split('/').map(encodeURIComponent).join('/');
+      const t = encodeURIComponent(type);
+      const fb = encodeURIComponent(fileBase);
+      const candidates = [
+        `${dataBase}collections/${seg}/medium_artwork/${t}/${fb}.txt`,
+        `${themeBase}collections/${seg}/medium_artwork/${t}/${fb}.txt`,
+        `${themeBase}collections/_common/medium_artwork/${t}/${fb}.txt`,
+        `${dataBase}collections/${seg}/system_artwork/${t}.txt`,
+        `${themeBase}collections/${seg}/system_artwork/${t}.txt`,
+      ];
+      void (async () => {
+        for (const url of candidates) {
+          try {
+            const resp = await fetch(url);
+            if (resp.ok) {
+              const text = await resp.text();
+              fileTextCacheRef.current.set(cacheKey, text);
+              fileTextsRef.current = { ...fileTextsRef.current, [type]: text };
+              runtimeRef.current?.refreshMedia();
+              return;
+            }
+          } catch {
+            /* candidat suivant */
+          }
+        }
+      })();
+    }
+  }, [hud, layout, phase, themeBase, collectionPathName]);
+
   // ------------------------------------------------------------ rendu
+  /**
+   * Taille effective d'un nœud : dimensions explicites, sinon déduites
+   * des dimensions naturelles du média (rapport d'aspect conservé).
+   * Sert aux reflets et au conteneur de rognage, qui ont besoin de la
+   * boîte réelle même quand le thème n'impose qu'une dimension.
+   */
+  const effSize = (node: RenderNode): { w?: number; h?: number } => {
+    const p = node.props;
+    if (node.kind === 'menuItem') return { w: p.width, h: p.height };
+    const nat = naturalDims[node.key];
+    const w =
+      p.width ?? (p.height !== undefined && nat ? (p.height * nat.w) / nat.h : nat?.w);
+    const h =
+      p.height ?? (p.width !== undefined && nat ? (p.width * nat.h) / nat.w : nat?.h);
+    return { w, h };
+  };
+
+  /** Retient les dimensions naturelles d'un média chargé (une fois par nœud). */
+  const noteNaturalDims = (key: string, w: number, h: number) => {
+    if (w <= 0 || h <= 0) return;
+    setNaturalDims((prev) => {
+      const cur = prev[key];
+      if (cur && cur.w === w && cur.h === h) return prev;
+      return { ...prev, [key]: { w, h } };
+    });
+  };
+
+  /**
+   * Enveloppe un nœud de ses reflets éventuels (attribut `reflection` :
+   * copie miroir écrasée de `reflectionScale`, décalée de
+   * `reflectionDistance`, alpha multiplié par `reflectionAlpha`) et du
+   * conteneur de rognage (`container*` : rectangle en coordonnées du
+   * layout, appliqué en clip-path à l'ensemble élément + reflets).
+   * Limites notées : l'angle de rotation n'est pas appliqué aux
+   * reflets ; le reflet d'une vidéo est une copie muette (pas de
+   * seconde piste audio).
+   */
   const renderNode = (node: RenderNode): React.ReactNode => {
+    const main = renderNodeInner(node);
+    if (!main || !React.isValidElement(main)) return main;
+    const p = node.props;
+    const { w, h } = effSize(node);
+    let reflections: React.ReactNode[] = [];
+    const isAudio = node.media?.kind === 'audio' || node.kind === 'reloadableAudio';
+    if (p.reflection && !isAudio && w !== undefined && h !== undefined) {
+      const dirs = (['top', 'bottom', 'left', 'right'] as const).filter((d) =>
+        p.reflection.includes(d)
+      );
+      const fx = p.xOrigin;
+      const fy = p.yOrigin;
+      const boxLeft = p.x + p.xOffset - fx * w;
+      const boxTop = p.y + p.yOffset - fy * h;
+      const baseStyle = (main.props as { style?: React.CSSProperties }).style ?? {};
+      reflections = dirs.map((dir) => {
+        const style: React.CSSProperties = {
+          ...baseStyle,
+          opacity: p.alpha * p.reflectionAlpha,
+          clipPath: undefined,
+        };
+        if (dir === 'bottom' || dir === 'top') {
+          const rh = h * p.reflectionScale;
+          const visualTop =
+            dir === 'bottom' ? boxTop + h + p.reflectionDistance : boxTop - rh - p.reflectionDistance;
+          style.left = p.x + p.xOffset;
+          style.top = visualTop + fy * rh;
+          style.width = w;
+          style.height = rh;
+          style.transform = `translate(${-fx * 100}%, ${-fy * 100}%) scaleY(-1)`;
+        } else {
+          const rw = w * p.reflectionScale;
+          const visualLeft =
+            dir === 'right' ? boxLeft + w + p.reflectionDistance : boxLeft - rw - p.reflectionDistance;
+          style.left = visualLeft + fx * rw;
+          style.top = p.y + p.yOffset;
+          style.width = rw;
+          style.height = h;
+          style.transform = `translate(${-fx * 100}%, ${-fy * 100}%) scaleX(-1)`;
+        }
+        const extra: Record<string, unknown> = { key: `${node.key}-refl-${dir}`, style };
+        // Le reflet d'une vidéo est muet (pas de piste audio doublée).
+        if (node.media?.kind === 'video') extra.muted = true;
+        return React.cloneElement(main as React.ReactElement, extra);
+      });
+    }
+    let content: React.ReactNode =
+      reflections.length > 0 ? (
+        <React.Fragment key={node.key}>
+          {reflections}
+          {main}
+        </React.Fragment>
+      ) : (
+        main
+      );
+    // Conteneur de rognage : la sentinelle « pas de rognage » est une
+    // dimension négative ; 0 rogne entièrement l'élément.
+    if (p.containerWidth >= 0 && p.containerHeight >= 0 && layout) {
+      const insetTop = Math.max(0, p.containerY);
+      const insetLeft = Math.max(0, p.containerX);
+      const insetRight = Math.max(0, layout.width - (p.containerX + p.containerWidth));
+      const insetBottom = Math.max(0, layout.height - (p.containerY + p.containerHeight));
+      content = (
+        <div
+          key={`${node.key}-clip`}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            clipPath: `inset(${insetTop}px ${insetRight}px ${insetBottom}px ${insetLeft}px)`,
+            pointerEvents: 'none',
+          }}
+        >
+          {content}
+        </div>
+      );
+    }
+    return content;
+  };
+
+  const renderNodeInner = (node: RenderNode): React.ReactNode => {
     const p = node.props;
     const fx = p.xOrigin;
     const fy = p.yOrigin;
@@ -558,7 +1119,16 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
     };
     if (p.backgroundColor) {
       const bg = parseThemeColor(p.backgroundColor);
-      if (bg) style.backgroundColor = bg;
+      if (bg) {
+        // backgroundAlpha module l'opacité du fond (couleurs 6 chiffres).
+        const hex6 = /^#([0-9a-fA-F]{6})$/.exec(bg);
+        if (hex6 && p.backgroundAlpha !== undefined && p.backgroundAlpha < 1) {
+          const n = parseInt(hex6[1], 16);
+          style.backgroundColor = `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${p.backgroundAlpha})`;
+        } else {
+          style.backgroundColor = bg;
+        }
+      }
     }
     const fontFamily = node.font ? fontFamilyFor(node.font) : undefined;
     const textStyle: React.CSSProperties = {
@@ -572,6 +1142,12 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       justifyContent: fx === 0.5 ? 'center' : fx === 1 ? 'flex-end' : 'flex-start',
     };
 
+    if (node.kind === 'container') {
+      // Un <container> dessine son fond éventuel (backgroundColor /
+      // backgroundAlpha) ; sans fond, il reste invisible.
+      if (!p.backgroundColor) return null;
+      return <div key={node.key} style={style} />;
+    }
     if (node.kind === 'text') {
       return (
         <div key={node.key} style={textStyle}>
@@ -579,15 +1155,69 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
         </div>
       );
     }
-    if (node.kind === 'reloadableText') {
+    if (node.kind === 'reloadableText' || node.kind === 'statusText') {
       return (
         <div key={node.key} style={textStyle}>
           {node.media?.kind === 'text' ? node.media.text : ''}
         </div>
       );
     }
+    if (node.kind === 'reloadableScrollingText') {
+      // Boîte rognée à la taille de l'élément ; le texte défile à
+      // l'intérieur selon le décalage calculé par le runtime. La vue
+      // mesure la taille réelle du texte et la rapporte au runtime.
+      const scrollText = node.media?.kind === 'text' ? node.media.text : '';
+      const idxMatch = /^el-(\d+)$/.exec(node.key);
+      const defProps = idxMatch ? layout?.elements[Number.parseInt(idxMatch[1], 10)]?.props : undefined;
+      const vertical = (defProps?.direction ?? 'horizontal').toLowerCase() === 'vertical';
+      const alignment = (defProps?.alignment ?? 'left').toLowerCase();
+      const justify =
+        alignment === 'right' ? 'flex-end' : alignment === 'centered' || alignment === 'center' ? 'center' : 'flex-start';
+      return (
+        <div
+          key={node.key}
+          style={{
+            ...textStyle,
+            overflow: 'hidden',
+            justifyContent: vertical ? 'flex-start' : justify,
+            alignItems: vertical ? (alignment === 'right' ? 'flex-end' : alignment === 'centered' || alignment === 'center' ? 'center' : 'flex-start') : 'center',
+          }}
+        >
+          <span
+            ref={(el) => {
+              if (!el) return;
+              const rt = phaseRef.current === 'splash' ? splashRuntimeRef.current : runtimeRef.current;
+              const w = el.scrollWidth;
+              const prev = textWidthsRef.current.get(node.key);
+              if (w > 0 && prev !== w) {
+                textWidthsRef.current.set(node.key, w);
+                rt?.reportTextWidth(node.key, w);
+              }
+              if (vertical) rt?.reportTextHeight(node.key, el.scrollHeight);
+            }}
+            style={
+              vertical
+                ? {
+                    display: 'block',
+                    width: '100%',
+                    whiteSpace: 'normal',
+                    transform: `translateY(${p.scrollOffset}px)`,
+                  }
+                : {
+                    display: 'inline-block',
+                    whiteSpace: 'nowrap',
+                    transform: `translateX(${p.scrollOffset}px)`,
+                  }
+            }
+          >
+            {scrollText}
+          </span>
+        </div>
+      );
+    }
     // Médias : les éléments fixes du thème utilisent un chemin relatif au thème.
     let media = node.media;
+    let rawRel: string | null = null;
     if (
       (node.kind === 'image' || node.kind === 'video') &&
       media &&
@@ -595,9 +1225,21 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
     ) {
       const resolver = resolverRef.current;
       if (resolver && !/^(https?:|data:|blob:)/i.test(media.url)) {
+        rawRel = media.url;
         media = { kind: media.kind, url: resolver.themeAssetUrl(media.url) };
       }
     }
+    const activeRuntime = () =>
+      phaseRef.current === 'splash' ? splashRuntimeRef.current : runtimeRef.current;
+    // Échec d'un média fixe : repli sur le dossier du thème quand le
+    // layout actif est une surcharge de collection.
+    const fixedAssetFallback = (target: HTMLImageElement | HTMLVideoElement) => {
+      const resolver = resolverRef.current;
+      if (!resolver || !rawRel || layoutBaseRef.current === themeBase) return;
+      if (target.dataset.fb) return;
+      target.dataset.fb = '1';
+      target.src = resolver.themeBaseAssetUrl(rawRel);
+    };
     if (!media || (node.kind === 'menuItem' && media.kind === 'image' && failedMediaKeys.has(node.key))) {
       if (node.kind === 'menuItem') {
         // Repli texte : aucun artwork affichable pour cet item, on affiche son nom.
@@ -619,6 +1261,22 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
         </div>
       );
     }
+    if (media.kind === 'audio') {
+      // reloadableAudio : lecture automatique, redémarrée à chaque
+      // changement de média (la clé inclut l'URL), volume du thème.
+      return (
+        <audio
+          key={`${node.key}-${media.url}`}
+          src={media.url}
+          autoPlay
+          onError={() => activeRuntime()?.reportMediaError(node.key, media.url)}
+          ref={(el) => {
+            if (el) el.volume = Math.max(0, Math.min(1, p.volume));
+          }}
+          style={{ display: 'none' }}
+        />
+      );
+    }
     if (media.kind === 'video') {
       const loop = node.numLoops === undefined ? true : node.numLoops !== 1;
       return (
@@ -629,6 +1287,16 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
           loop={loop}
           muted={p.volume === 0}
           playsInline
+          onError={(e) => {
+            if (node.kind === 'reloadableVideo') {
+              activeRuntime()?.reportMediaError(node.key, media.url);
+            } else {
+              fixedAssetFallback(e.currentTarget);
+            }
+          }}
+          onLoadedMetadata={(e) => {
+            noteNaturalDims(node.key, e.currentTarget.videoWidth, e.currentTarget.videoHeight);
+          }}
           ref={(el) => {
             if (!el) return;
             el.volume = Math.max(0, Math.min(1, p.volume));
@@ -647,12 +1315,18 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
         />
       );
     }
+    // GIF et WebP animés : le DOM les joue nativement. La clé du nœud est
+    // stable et le `src` ne change qu'avec le média : les re-rendus de la
+    // boucle rAF ne redémarrent donc pas l'animation de l'image.
     return (
       <img
         key={node.key}
         src={media.url}
         alt=""
         draggable={false}
+        onLoad={(e) => {
+          noteNaturalDims(node.key, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight);
+        }}
         onError={(e) => {
           if (node.kind === 'menuItem') {
             setFailedMediaKeys((prev) => {
@@ -661,6 +1335,12 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
               next.add(node.key);
               return next;
             });
+          } else if (node.kind === 'reloadableImage' || node.kind === 'reloadableVideo' || node.kind === 'reloadableAudio') {
+            // Média rechargeable en échec : le runtime repasse par les
+            // replis du format (imageType, générique, default.png).
+            activeRuntime()?.reportMediaError(node.key, media.url);
+          } else if (rawRel) {
+            fixedAssetFallback(e.currentTarget);
           } else {
             (e.currentTarget as HTMLImageElement).style.display = 'none';
           }
@@ -720,10 +1400,10 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
         <div className="absolute bottom-2 left-3 right-3 flex items-end justify-between pointer-events-none">
           <p className="text-[11px] text-white/50 font-mono">
             {hud.name} — {hud.size === 0 ? 0 : hud.index + 1}/{hud.size}
-            {hud.level === 2 ? ` · playlist : ${hud.playlist === 'all' ? 'tous les jeux' : 'favoris'}` : ''}
+            {hud.level === 2 ? ` · playlist : ${hud.playlist === 'all' ? 'tous les jeux' : hud.playlist}` : ''}
           </p>
           <p className="text-[11px] text-white/40 font-mono text-right">
-            ←/→ défiler · ↑/↓ lettre · Entrée valider · Échap retour · F favori · Tab playlist · F12 admin
+            ←/→ défiler · ↑/↓ lettre · PgUp/PgDn genre · Entrée valider · Échap retour · F favori · Tab playlist · F12 admin
           </p>
         </div>
       )}

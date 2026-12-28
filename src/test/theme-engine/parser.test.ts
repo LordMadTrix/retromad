@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseLayout } from '../../theme-engine/parser';
+import { mergeLayouts, parseLayout } from '../../theme-engine/parser';
 // Le vrai thème de référence « Arcades » (dépôt RetroFE) : ses erreurs de
 // balises réelles sont le cas de test de tolérance du parseur.
 import arcadesLayoutXml from './fixtures/arcades-layout.xml?raw';
@@ -128,6 +128,50 @@ describe('parseur tolérant — thème Arcades (layout.xml)', () => {
   });
 });
 
+describe('parseur — éléments V2', () => {
+  it('reconnaît reloadableVideo, reloadableAudio, reloadableScrollingText, statusText, container', () => {
+    const l = parseLayout(
+      '<layout width="1920" height="1080">' +
+        '<reloadableVideo type="video" x="0" y="0"/>' +
+        '<reloadableAudio type="music" mode="layout"/>' +
+        '<reloadableScrollingText type="title" width="300"/>' +
+        '<statusText x="10" y="10"/>' +
+        '<container containerX="0" containerY="0" containerWidth="100" containerHeight="100"/>' +
+        '</layout>'
+    );
+    expect(l.elements.map((e) => e.kind)).toEqual([
+      'reloadableVideo',
+      'reloadableAudio',
+      'reloadableScrollingText',
+      'statusText',
+      'container',
+    ]);
+    expect(l.elements[1].props.mode).toBe('layout');
+  });
+
+  it('menu vertical sans <item> : emplacements synthétisés -4..+4 échelonnés', () => {
+    const l = parseLayout(
+      '<layout><menu type="vertical"><itemDefaults height="60" spacing="10" x="100" y="400"/></menu></layout>'
+    );
+    const menu = l.elements[0].menu!;
+    expect(menu.type).toBe('vertical');
+    expect(menu.orientation).toBe('vertical');
+    expect(menu.items).toHaveLength(9);
+    expect(menu.items.map((i) => i.relativeIndex)).toEqual([-4, -3, -2, -1, 0, 1, 2, 3, 4]);
+    expect(menu.items.find((i) => i.selected)?.relativeIndex).toBe(0);
+    // Pas vertical = hauteur 60 + espacement 10 = 70.
+    expect(menu.items.find((i) => i.relativeIndex === 2)?.props.yOffset).toBe('140');
+    expect(menu.items.find((i) => i.relativeIndex === -1)?.props.yOffset).toBe('-70');
+  });
+
+  it('menu vertical avec <item> explicites : aucune synthèse', () => {
+    const l = parseLayout(
+      '<layout><menu type="vertical"><itemDefaults height="60"/><item yOffset="-60"/><item selected="true"/></menu></layout>'
+    );
+    expect(l.elements[0].menu!.items).toHaveLength(2);
+  });
+});
+
 describe('parseur tolérant — splash.xml d’Arcades', () => {
   const splash = parseLayout(arcadesSplashXml as string);
 
@@ -140,5 +184,24 @@ describe('parseur tolérant — splash.xml d’Arcades', () => {
     const fires = splash.elements.filter((e) => e.props.src === 'images/Fire.png');
     expect(fires).toHaveLength(2);
     expect(fires[0].props.width).toBe('100');
+  });
+});
+
+describe('mergeLayouts — sur-layout d’écran additif', () => {
+  it('ajoute les éléments, le principal gagne sur les sons et la scène', () => {
+    const main = parseLayout(
+      '<layout width="1920" height="1080"><sound type="select" src="a.wav"/>' +
+        '<menu type="custom"><item/></menu></layout>'
+    );
+    const extra = parseLayout(
+      '<layout width="1280" height="720"><sound type="select" src="b.wav"/>' +
+        '<sound type="load" src="c.wav"/><image src="badge.png"/></layout>'
+    );
+    const merged = mergeLayouts(main, extra);
+    expect(merged.width).toBe(1920);
+    expect(merged.elements).toHaveLength(2);
+    expect(merged.elements[1].props.src).toBe('badge.png');
+    expect(merged.sounds.select).toBe('a.wav');
+    expect(merged.sounds.load).toBe('c.wav');
   });
 });

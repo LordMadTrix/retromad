@@ -33,6 +33,12 @@ export interface EngineItem {
   id: string;
   /** Nom d'affichage / nom de fichier de base. */
   name: string;
+  /**
+   * Vrai si l'item est lui-même une collection (fabricant, système) :
+   * ses artwork « système » vivent dans son propre dossier
+   * (`collections/<nom>/system_artwork/`), comme chez RetroFE.
+   */
+  isCollection?: boolean;
   /** Métadonnées textuelles par type RetroFE (title, year, genre…). */
   metadata: Record<string, string | undefined>;
   /** URLs de médias par type RetroFE (logo, screenshot, video…). */
@@ -43,17 +49,69 @@ export interface EngineItem {
 export type ResolvedMedia =
   | { kind: 'image'; url: string }
   | { kind: 'video'; url: string }
+  | { kind: 'audio'; url: string }
   | { kind: 'text'; text: string };
 
 /** Services fournis par l'hôte (vue + résolveur de médias). */
 export interface RuntimeHost {
   /** Résout le média d'un élément rechargeable pour l'item courant. */
-  resolveReloadable(el: ThemeElement, item: EngineItem | null): ResolvedMedia | null;
+  resolveReloadable(
+    el: ThemeElement,
+    item: EngineItem | null,
+    opts?: { failedUrls?: string[] }
+  ): ResolvedMedia | null;
   /** Résout le média d'un item de menu (imageType / videoType du menu). */
   resolveMenuItemMedia(menu: MenuDef, item: EngineItem): ResolvedMedia | null;
   /** Joue un son d'interface (`load`, `highlight`, `select`, `unload`). */
   playSound(type: string): void;
+  /** Texte d'état du moteur pour les éléments `statusText` (optionnel). */
+  getStatusText?(): string;
+  /** Attract : bascule de playlist demandée par le mode attract. */
+  onAttractCyclePlaylist?(): void;
+  /** Attract : bascule de collection demandée par le mode attract. */
+  onAttractCycleCollection?(): void;
+  /** Attract : lancement du jeu courant demandé par le mode attract. */
+  onAttractLaunch?(): void;
 }
+
+/**
+ * Configuration du mode attract (réglages `attractMode*` du format) :
+ * - `time` : inactivité (s) avant l'entrée en attract (0 = désactivé) ;
+ * - `nextTime` : pause (s) entre deux phases de défilement ;
+ * - `playlistTime` / `collectionTime` : délai (s) avant bascule
+ *   automatique de playlist / de collection (0 = verrouillé) ;
+ * - `minScrollTime` / `maxScrollTime` : durée (s) d'une phase de
+ *   défilement, tirée au hasard dans l'intervalle ;
+ * - `fast` : saut à un point aléatoire plutôt que défilement ;
+ * - `launch` + `launchMin/MaxScrolls` : lancement automatique d'un jeu
+ *   après un nombre de phases de défilement tiré dans l'intervalle.
+ */
+export interface AttractConfig {
+  time: number;
+  nextTime: number;
+  playlistTime: number;
+  collectionTime: number;
+  minScrollTime: number;
+  maxScrollTime: number;
+  fast: boolean;
+  launch: boolean;
+  launchMinScrolls: number;
+  launchMaxScrolls: number;
+}
+
+/** Défauts du format (GlobalOpts d'origine), sauf le délai d'entrée V1 (25 s). */
+export const DEFAULT_ATTRACT_CONFIG: AttractConfig = {
+  time: 25,
+  nextTime: 19,
+  playlistTime: 300,
+  collectionTime: 300,
+  minScrollTime: 0.1,
+  maxScrollTime: 1.6,
+  fast: false,
+  launch: false,
+  launchMinScrolls: 3,
+  launchMaxScrolls: 5,
+};
 
 /** Nœud prêt à dessiner, produit par `getSnapshot()`. */
 export interface RenderNode {
@@ -100,6 +158,15 @@ interface ElementState {
   blocks: BlockState[];
   media?: ResolvedMedia | null;
   restartToken: number;
+  /** État du défilement pour `reloadableScrollingText`. */
+  scroll: {
+    /** Largeur mesurée du texte (px du layout), rapportée par la vue. */
+    textWidth: number;
+    /** Hauteur mesurée du texte (défilement vertical), rapportée par la vue. */
+    textHeight: number;
+    phase: 'waitStart' | 'scrolling' | 'waitEnd';
+    phaseTime: number;
+  };
 }
 
 interface MenuItemState {
@@ -139,6 +206,10 @@ const ANIMATABLE_NUMERIC = new Set([
   'layer',
   'fontSize',
   'backgroundAlpha',
+  'containerX',
+  'containerY',
+  'containerWidth',
+  'containerHeight',
 ]);
 
 /** Résout les propriétés de base d'un élément depuis ses attributs XML. */
@@ -172,6 +243,15 @@ export function resolveBaseProps(
     fontSize: props.fontSize ? parseNumber(props.fontSize, layout.loadFontSize ?? 32) : undefined,
     backgroundColor: props.backgroundColor,
     backgroundAlpha: props.backgroundAlpha ? parseNumber(props.backgroundAlpha, 1) : undefined,
+    containerX: num(props.containerX, w, 0) ?? 0,
+    containerY: num(props.containerY, h, 0) ?? 0,
+    containerWidth: num(props.containerWidth, w, -1) ?? -1,
+    containerHeight: num(props.containerHeight, h, -1) ?? -1,
+    reflection: props.reflection ?? '',
+    reflectionDistance: parseNumber(props.reflectionDistance, 0),
+    reflectionScale: parseNumber(props.reflectionScale, 0.25),
+    reflectionAlpha: parseNumber(props.reflectionAlpha, 1),
+    scrollOffset: 0,
   };
 }
 
@@ -191,8 +271,8 @@ export class ThemeRuntime {
   selectedIndex = 0;
   /** Profondeur courante dans la hiérarchie de collections (0 = Main). */
   menuDepth = 0;
-  /** Délai d'inactivité (secondes) avant l'attract mode. */
-  attractDelay = 25;
+  /** Configuration du mode attract (réglages `attractMode*`). */
+  attractConfig: AttractConfig = { ...DEFAULT_ATTRACT_CONFIG };
   attractActive = false;
   gameActive = false;
 
@@ -200,6 +280,26 @@ export class ThemeRuntime {
   private lastInteractionAt = 0;
   private menuIdleArmed = true;
   private entered = false;
+
+  // État interne du mode attract (machine à états).
+  private attractPhase: 'off' | 'scroll' | 'rest' | 'cooldown' = 'off';
+  private attractPhaseTime = 0;
+  private attractBurstDuration = 0;
+  private attractStepAcc = 0;
+  private attractCycles = 0;
+  private attractTargetCycles = 0;
+  private attractPlaylistTimer = 0;
+  private attractCollectionTimer = 0;
+  private attractSuppressTouch = false;
+  /** Temps depuis l'entrée en attract ou la dernière bascule (garde de lancement). */
+  private attractStateTime = 0;
+
+  // Médias rechargeables en échec de chargement (signalés par la vue).
+  private failedMedia = new Map<string, string[]>();
+  private lastMediaIdentity = '';
+  // Horloge des éléments texte type="time" : rafraîchissement périodique.
+  private hasTimeReloadable = false;
+  private timeRefreshAcc = 0;
 
   constructor(layout: ThemeLayout, host: RuntimeHost) {
     this.layout = layout;
@@ -233,6 +333,7 @@ export class ThemeRuntime {
           current: resolveBaseProps(def.props, layout),
           blocks: [],
           restartToken: 0,
+          scroll: { textWidth: 0, textHeight: 0, phase: 'waitStart', phaseTime: 0 },
         });
       }
     }
@@ -265,6 +366,11 @@ export class ThemeRuntime {
   setPlaylist(name: string): void {
     this.playlistName = name;
     this.touch();
+  }
+
+  /** Applique (partiellement) la configuration attract du thème. */
+  configureAttract(partial: Partial<AttractConfig>): void {
+    this.attractConfig = { ...this.attractConfig, ...partial };
   }
 
   // ------------------------------------------------------------- événements
@@ -378,9 +484,11 @@ export class ThemeRuntime {
       }
       const currentValue = this.readProp(target.current, prop);
       const basis =
-        prop === 'x' || prop === 'xOffset' || prop === 'width' || prop === 'maxWidth' || prop === 'minWidth'
+        prop === 'x' || prop === 'xOffset' || prop === 'width' || prop === 'maxWidth' || prop === 'minWidth' ||
+        prop === 'containerX' || prop === 'containerWidth'
           ? this.layout.width
-          : prop === 'y' || prop === 'yOffset' || prop === 'height' || prop === 'maxHeight' || prop === 'minHeight'
+          : prop === 'y' || prop === 'yOffset' || prop === 'height' || prop === 'maxHeight' || prop === 'minHeight' ||
+              prop === 'containerY' || prop === 'containerHeight'
             ? this.layout.height
             : 1;
       const from =
@@ -421,6 +529,10 @@ export class ThemeRuntime {
       case 'layer': return p.layer;
       case 'fontSize': return p.fontSize ?? this.layout.loadFontSize ?? 32;
       case 'backgroundAlpha': return p.backgroundAlpha ?? 1;
+      case 'containerX': return p.containerX;
+      case 'containerY': return p.containerY;
+      case 'containerWidth': return p.containerWidth;
+      case 'containerHeight': return p.containerHeight;
       default: return 0;
     }
   }
@@ -445,6 +557,10 @@ export class ThemeRuntime {
       case 'layer': p.layer = Math.round(value); break;
       case 'fontSize': p.fontSize = value; break;
       case 'backgroundAlpha': p.backgroundAlpha = value; break;
+      case 'containerX': p.containerX = value; break;
+      case 'containerY': p.containerY = value; break;
+      case 'containerWidth': p.containerWidth = value; break;
+      case 'containerHeight': p.containerHeight = value; break;
     }
   }
 
@@ -497,23 +613,40 @@ export class ThemeRuntime {
 
   // ------------------------------------------------------------- navigation
 
+  /** Signale une interaction utilisateur (coupe le mode attract). */
+  noteInteraction(): void {
+    this.touch();
+  }
+
+  /** Force la résolution des médias rechargeables (textes de fichiers…). */
+  refreshMedia(): void {
+    this.refreshReloadables();
+  }
+
   private touch(): void {
     this.lastInteractionAt = this.clock;
     this.menuIdleArmed = true;
-    if (this.attractActive) {
-      this.attractActive = false;
-      this.dispatch('onAttractExit');
+    if (this.attractActive && !this.attractSuppressTouch) {
+      this.exitAttract();
     }
   }
 
-  /** Déplace la sélection (défilement), avec son et événements. */
-  moveSelection(delta: number): void {
-    if (this.collection.length === 0 || delta === 0) return;
-    const len = this.collection.length;
-    const old = this.selectedIndex;
-    this.selectedIndex = ((old + delta) % len + len) % len;
-    if (this.selectedIndex === old) return;
-    this.touch();
+  /**
+   * Exécute un changement d'état piloté par le mode attract (bascule de
+   * playlist/collection) sans le couper : les `touch()` internes ne
+   * déclenchent pas la sortie d'attract.
+   */
+  attractDriven(fn: () => void): void {
+    this.attractSuppressTouch = true;
+    try {
+      fn();
+    } finally {
+      this.attractSuppressTouch = false;
+    }
+  }
+
+  /** Démarre l'animation de défilement des menus pour un déplacement relatif. */
+  private startMenuScroll(delta: number): void {
     for (const m of this.menus) {
       const perStep = Math.max(
         m.menu.minScrollTime,
@@ -526,6 +659,20 @@ export class ThemeRuntime {
         duration: Math.max(0.01, perStep * Math.abs(delta)),
       };
     }
+  }
+
+  /** Déplace la sélection (défilement), avec son et événements. */
+  moveSelection(delta: number): void {
+    if (this.collection.length === 0 || delta === 0) return;
+    const len = this.collection.length;
+    const old = this.selectedIndex;
+    const next = ((old + delta) % len + len) % len;
+    // Toute interaction coupe le mode attract, même sans déplacement
+    // effectif (collection à un seul élément).
+    this.touch();
+    if (next === old) return;
+    this.selectedIndex = next;
+    this.startMenuScroll(delta);
     this.dispatch('onMenuScroll');
     this.dispatchToSelectedSlots('onHighlightExit');
     this.dispatchToSelectedSlots('onHighlightEnter');
@@ -536,19 +683,50 @@ export class ThemeRuntime {
   /** Saute directement à un index (saut par lettre, changement de niveau…). */
   jumpTo(index: number, event = 'onMenuJumpEnter'): void {
     if (this.collection.length === 0) return;
+    this.touch();
+    this.jumpSelection(index, event);
+  }
+
+  /** Saut sans interaction (usage interne, mode attract). */
+  private jumpSelection(index: number, event: string): void {
     const len = this.collection.length;
+    if (len === 0) return;
+    // Paire du format : onMenuJumpExit (état quitté) puis
+    // onMenuJumpEnter (état atteint).
+    if (event === 'onMenuJumpEnter') this.dispatch('onMenuJumpExit');
     this.selectedIndex = ((index % len) + len) % len;
     for (const m of this.menus) {
       m.displayIndex = this.selectedIndex;
       m.scrollAnim = null;
     }
-    this.touch();
     this.dispatch(event);
     this.refreshReloadables();
   }
 
+  /**
+   * Saute au prochain item dont la métadonnée `key` change (saut par
+   * lettre, par genre, par année… selon le tri de la collection).
+   * Retourne `true` si un saut a eu lieu.
+   */
+  jumpByMetadata(key: string, dir: 1 | -1): boolean {
+    const len = this.collection.length;
+    if (len === 0) return false;
+    const current = this.collection[this.selectedIndex]?.metadata[key];
+    for (let step = 1; step <= len; step++) {
+      const idx = (((this.selectedIndex + dir * step) % len) + len) % len;
+      if (this.collection[idx].metadata[key] !== current) {
+        this.jumpTo(idx);
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** Sélection validée (lancement d'un jeu ou entrée dans une collection). */
   confirmSelection(): void {
+    // Interaction utilisateur : coupe le mode attract (le lancement
+    // piloté par l'attract passe par gameEnter, pas par ici).
+    this.touch();
     this.host.playSound('select');
   }
 
@@ -566,10 +744,12 @@ export class ThemeRuntime {
   }
 
   /** Changement de playlist (exit de l'ancienne, enter de la nouvelle). */
-  changePlaylist(name: string): void {
+  changePlaylist(name: string, dir: 1 | -1 = 1): void {
     this.dispatch('onPlaylistExit');
+    this.dispatch(dir === 1 ? 'onPlaylistNextExit' : 'onPlaylistPrevExit');
     this.playlistName = name;
     this.dispatch('onPlaylistEnter');
+    this.dispatch(dir === 1 ? 'onPlaylistNextEnter' : 'onPlaylistPrevEnter');
     this.refreshReloadables();
     this.touch();
   }
@@ -579,6 +759,7 @@ export class ThemeRuntime {
   tick(dt: number): void {
     this.clock += dt;
     for (const el of this.elements) this.advanceBlocks(el, dt);
+    this.advanceScrollingTexts(dt);
     for (const m of this.menus) {
       for (const slot of m.slots) this.advanceBlocks(slot, dt);
       if (m.scrollAnim) {
@@ -601,21 +782,318 @@ export class ThemeRuntime {
       this.menuIdleArmed = false;
       this.dispatch('onMenuIdle');
     }
-    // Attract mode après inactivité prolongée.
-    if (this.entered && !this.attractActive && !this.gameActive && idleFor > this.attractDelay) {
-      this.attractActive = true;
-      this.dispatch('onAttractEnter');
-      this.dispatch('onAttract');
+    // Mode attract : machine à états du format.
+    if (this.entered && !this.gameActive) {
+      this.updateAttract(dt, idleFor);
+    }
+    // Horloge des textes type="time" : résolution rafraîchie chaque seconde.
+    if (this.hasTimeReloadable) {
+      this.timeRefreshAcc += dt;
+      while (this.timeRefreshAcc >= 1) {
+        this.timeRefreshAcc -= 1;
+        this.refreshReloadables();
+      }
+    }
+  }
+
+  // ------------------------------------------------------------- attract
+
+  private attractRandomBurst(): number {
+    const { minScrollTime, maxScrollTime } = this.attractConfig;
+    const lo = Math.min(minScrollTime, maxScrollTime);
+    const hi = Math.max(minScrollTime, maxScrollTime);
+    return lo + Math.random() * Math.max(0, hi - lo);
+  }
+
+  private attractRandomTarget(): number {
+    const lo = Math.min(this.attractConfig.launchMinScrolls, this.attractConfig.launchMaxScrolls);
+    const hi = Math.max(this.attractConfig.launchMinScrolls, this.attractConfig.launchMaxScrolls);
+    return lo + Math.floor(Math.random() * (hi - lo + 1));
+  }
+
+  private enterAttract(): void {
+    this.attractActive = true;
+    this.attractPhase = 'scroll';
+    this.attractPhaseTime = 0;
+    this.attractStepAcc = 0;
+    this.attractCycles = 0;
+    this.attractTargetCycles = this.attractRandomTarget();
+    this.attractBurstDuration = this.attractRandomBurst();
+    this.attractPlaylistTimer = 0;
+    this.attractCollectionTimer = 0;
+    this.attractStateTime = 0;
+    this.dispatch('onAttractEnter');
+    this.dispatch('onAttract');
+  }
+
+  private exitAttract(): void {
+    if (!this.attractActive) return;
+    this.attractActive = false;
+    this.attractPhase = 'off';
+    this.dispatch('onAttractExit');
+  }
+
+  /**
+   * Transfère l'état du mode attract depuis un autre runtime (échange
+   * de layout à chaud lors d'une surcharge par collection) pour que
+   * l'attract ne soit pas coupé par le changement de layout.
+   */
+  transferAttractFrom(other: ThemeRuntime): void {
+    this.attractActive = other.attractActive;
+    this.attractPhase = other.attractPhase;
+    this.attractPhaseTime = other.attractPhaseTime;
+    this.attractBurstDuration = other.attractBurstDuration;
+    this.attractStepAcc = other.attractStepAcc;
+    this.attractCycles = other.attractCycles;
+    this.attractTargetCycles = other.attractTargetCycles;
+    this.attractPlaylistTimer = other.attractPlaylistTimer;
+    this.attractCollectionTimer = other.attractCollectionTimer;
+    this.attractStateTime = other.attractStateTime;
+    this.lastInteractionAt = this.clock - (other.clock - other.lastInteractionAt);
+  }
+
+  /** Un pas de défilement piloté par l'attract (ni son, ni interaction). */
+  private attractScrollStep(): void {
+    const len = this.collection.length;
+    if (len === 0) return;
+    const next = (this.selectedIndex + 1) % len;
+    if (next === this.selectedIndex) return;
+    this.selectedIndex = next;
+    this.startMenuScroll(1);
+    // Mode fast : la période de défilement du menu est accélérée.
+    if (this.attractConfig.fast) {
+      for (const m of this.menus) {
+        if (m.scrollAnim) m.scrollAnim.duration = Math.max(0.02, m.scrollAnim.duration / 4);
+      }
+    }
+    this.dispatch('onMenuScroll');
+    this.dispatchToSelectedSlots('onHighlightExit');
+    this.dispatchToSelectedSlots('onHighlightEnter');
+    this.refreshReloadables();
+  }
+
+  private updateAttract(dt: number, idleFor: number): void {
+    const cfg = this.attractConfig;
+    if (this.attractPhase === 'off') {
+      if (cfg.time > 0 && idleFor >= cfg.time) this.enterAttract();
+      return;
+    }
+    this.attractStateTime += dt;
+    // Bascules playlist/collection : uniquement hors salve de
+    // défilement (le format les conditionne à l'état au repos).
+    if (this.attractPhase === 'rest') {
+      this.attractPlaylistTimer += dt;
+      this.attractCollectionTimer += dt;
+      if (cfg.playlistTime > 0 && this.attractPlaylistTimer >= cfg.playlistTime) {
+        this.attractPlaylistTimer = 0;
+        this.attractPhaseTime = 0;
+        this.attractStateTime = 0;
+        this.host.onAttractCyclePlaylist?.();
+        return;
+      }
+      if (cfg.collectionTime > 0 && this.attractCollectionTimer >= cfg.collectionTime) {
+        this.attractPlaylistTimer = 0;
+        this.attractCollectionTimer = 0;
+        this.attractPhaseTime = 0;
+        this.attractStateTime = 0;
+        this.host.onAttractCycleCollection?.();
+        return;
+      }
+    }
+    this.attractPhaseTime += dt;
+    switch (this.attractPhase) {
+      case 'scroll': {
+        // Cadence : un pas quand le menu est au repos (fin de son
+        // animation de défilement), espacé du scrollTime du menu ;
+        // le mode fast resserre l'espacement (défilement accéléré).
+        const menuBusy = this.menus.some((m) => m.scrollAnim !== null);
+        if (!menuBusy) {
+          this.attractStepAcc += dt;
+          const baseInterval = this.menus[0]?.menu.scrollTime ?? 0.28;
+          const stepInterval = cfg.fast ? Math.max(0.05, baseInterval / 4) : Math.max(0.05, baseInterval);
+          while (this.attractStepAcc >= stepInterval) {
+            this.attractStepAcc -= stepInterval;
+            this.attractScrollStep();
+          }
+        }
+        if (this.attractPhaseTime >= this.attractBurstDuration) {
+          this.attractCycles++;
+          // Garde du format : pas de lancement dans les 5 s qui
+          // suivent l'entrée en attract ou une bascule.
+          const canLaunch =
+            cfg.launch && this.attractCycles >= this.attractTargetCycles && this.attractStateTime >= 5;
+          this.attractPhase = canLaunch ? 'cooldown' : 'rest';
+          this.attractPhaseTime = 0;
+        }
+        break;
+      }
+      case 'rest': {
+        // nextTime à 0 : le format replie sur le délai d'entrée.
+        const restDuration = cfg.nextTime > 0 ? cfg.nextTime : cfg.time;
+        if (this.attractPhaseTime >= restDuration) {
+          this.attractPhase = 'scroll';
+          this.attractPhaseTime = 0;
+          this.attractStepAcc = 0;
+          this.attractBurstDuration = this.attractRandomBurst();
+        }
+        break;
+      }
+      case 'cooldown':
+        // Fenêtre de transition du format (2 s) avant le lancement.
+        if (this.attractPhaseTime >= 2) {
+          const launch = this.host.onAttractLaunch;
+          this.exitAttract();
+          launch?.();
+        }
+        break;
+      default:
+        break;
     }
   }
 
   // ------------------------------------------------------------- médias
 
+  /** Item visé par un élément rechargeable (attribut `selectedOffset` du format). */
+  private itemForElement(def: ThemeElement): EngineItem | null {
+    const len = this.collection.length;
+    if (len === 0) return null;
+    const offset = Math.round(parseNumber(def.props.selectedOffset, 0));
+    const idx = (((this.selectedIndex + offset) % len) + len) % len;
+    return this.collection[idx];
+  }
+
   private refreshReloadables(): void {
-    const item = this.currentItem();
+    // Les échecs de chargement sont oubliés quand l'item visé change.
+    const first = this.collection[0];
+    const last = this.collection[this.collection.length - 1];
+    const identity = `${this.playlistName}|${this.selectedIndex}|${this.collection.length}|${first?.name ?? ''}|${last?.name ?? ''}`;
+    if (identity !== this.lastMediaIdentity) {
+      this.failedMedia.clear();
+      this.lastMediaIdentity = identity;
+    }
+    this.hasTimeReloadable = false;
+    this.elements.forEach((el, idx) => {
+      switch (el.def.kind) {
+        case 'reloadableImage':
+        case 'reloadableText':
+        case 'reloadableVideo':
+        case 'reloadableAudio':
+        case 'reloadableScrollingText': {
+          if (
+            (el.def.kind === 'reloadableText' || el.def.kind === 'reloadableScrollingText') &&
+            (el.def.props.type ?? '').toLowerCase() === 'time'
+          ) {
+            this.hasTimeReloadable = true;
+          }
+          const before = el.media;
+          el.media = this.host.resolveReloadable(el.def, this.itemForElement(el.def), {
+            failedUrls: this.failedMedia.get(`el-${idx}`),
+          });
+          // Nouveau contenu : le défilement repart de son point de départ.
+          if (
+            el.def.kind === 'reloadableScrollingText' &&
+            el.media?.kind === 'text' &&
+            (before?.kind !== 'text' || before.text !== el.media.text)
+          ) {
+            el.scroll.phase = 'waitStart';
+            el.scroll.phaseTime = 0;
+            el.current.scrollOffset = parseNumber(el.def.props.startPosition, 0);
+          }
+          break;
+        }
+        default:
+          break;
+      }
+    });
+  }
+
+  /**
+   * La vue signale l'échec de chargement d'une URL pour un élément
+   * rechargeable (clé du snapshot) : la résolution repasse par les
+   * replis du format (imageType, artwork générique, default.png).
+   */
+  reportMediaError(key: string, url: string): void {
+    const list = this.failedMedia.get(key) ?? [];
+    if (list.includes(url)) return;
+    list.push(url);
+    this.failedMedia.set(key, list);
+    this.refreshReloadables();
+  }
+
+  /**
+   * La vue rapporte la largeur mesurée du texte d'un élément défilant
+   * (clé `el-<n>` du snapshot) pour que le runtime calcule le défilement.
+   */
+  reportTextWidth(key: string, width: number): void {
+    const m = /^el-(\d+)$/.exec(key);
+    if (!m) return;
+    const el = this.elements[Number.parseInt(m[1], 10)];
+    if (el && el.def.kind === 'reloadableScrollingText' && width > 0) {
+      el.scroll.textWidth = width;
+    }
+  }
+
+  /** La vue rapporte la hauteur mesurée du texte (défilement vertical). */
+  reportTextHeight(key: string, height: number): void {
+    const m = /^el-(\d+)$/.exec(key);
+    if (!m) return;
+    const el = this.elements[Number.parseInt(m[1], 10)];
+    if (el && el.def.kind === 'reloadableScrollingText' && height > 0) {
+      el.scroll.textHeight = height;
+    }
+  }
+
+  /** Avance le défilement des `reloadableScrollingText` d'un pas d'horloge. */
+  private advanceScrollingTexts(dt: number): void {
     for (const el of this.elements) {
-      if (el.def.kind === 'reloadableImage' || el.def.kind === 'reloadableText') {
-        el.media = this.host.resolveReloadable(el.def, item);
+      if (el.def.kind !== 'reloadableScrollingText') continue;
+      // Direction verticale : le texte défile sur sa hauteur dans la
+      // boîte (hauteur de l'élément, ou une ligne par défaut).
+      const vertical = (el.def.props.direction ?? 'horizontal').toLowerCase() === 'vertical';
+      const boxSize = vertical
+        ? el.current.height ?? (el.current.fontSize ?? 16) * 1.5
+        : el.current.width;
+      const textSize = vertical ? el.scroll.textHeight : el.scroll.textWidth;
+      if (boxSize === undefined || textSize <= boxSize) {
+        el.current.scrollOffset = parseNumber(el.def.props.startPosition, 0);
+        el.scroll.phase = 'waitStart';
+        el.scroll.phaseTime = 0;
+        continue;
+      }
+      const overflow = textSize - boxSize;
+      const startTime = parseNumber(el.def.props.startTime, 0);
+      const endTime = parseNumber(el.def.props.endTime, 0);
+      // scrollingSpeed est exprimé en pixels par seconde (documentation
+      // du format).
+      const speed = parseNumber(el.def.props.scrollingSpeed, 1);
+      const startPosition = parseNumber(el.def.props.startPosition, 0);
+      el.scroll.phaseTime += dt;
+      switch (el.scroll.phase) {
+        case 'waitStart':
+          el.current.scrollOffset = startPosition;
+          if (el.scroll.phaseTime >= startTime) {
+            el.scroll.phase = 'scrolling';
+            el.scroll.phaseTime = 0;
+          }
+          break;
+        case 'scrolling': {
+          const next = el.current.scrollOffset - speed * dt;
+          if (next <= -overflow) {
+            el.current.scrollOffset = -overflow;
+            el.scroll.phase = 'waitEnd';
+            el.scroll.phaseTime = 0;
+          } else {
+            el.current.scrollOffset = next;
+          }
+          break;
+        }
+        case 'waitEnd':
+          if (el.scroll.phaseTime >= endTime) {
+            el.scroll.phase = 'waitStart';
+            el.scroll.phaseTime = 0;
+            el.current.scrollOffset = startPosition;
+          }
+          break;
       }
     }
   }
@@ -675,6 +1153,15 @@ export class ThemeRuntime {
       fontSize: mix(a.fontSize, b.fontSize),
       backgroundColor: t < 0.5 ? a.backgroundColor : b.backgroundColor,
       backgroundAlpha: mix(a.backgroundAlpha, b.backgroundAlpha),
+      containerX: mix(a.containerX, b.containerX) ?? 0,
+      containerY: mix(a.containerY, b.containerY) ?? 0,
+      containerWidth: mix(a.containerWidth, b.containerWidth) ?? -1,
+      containerHeight: mix(a.containerHeight, b.containerHeight) ?? -1,
+      reflection: a.reflection,
+      reflectionDistance: mix(a.reflectionDistance, b.reflectionDistance) ?? 0,
+      reflectionScale: mix(a.reflectionScale, b.reflectionScale) ?? 0.25,
+      reflectionAlpha: mix(a.reflectionAlpha, b.reflectionAlpha) ?? 1,
+      scrollOffset: 0,
     };
   }
 
@@ -692,6 +1179,11 @@ export class ThemeRuntime {
         fontColor: el.def.props.fontColor ?? this.layout.fontColor,
       };
       if (el.def.kind === 'text') node.text = el.def.props.value ?? el.def.textContent ?? '';
+      if (el.def.kind === 'statusText') {
+        // Texte d'état fourni par l'hôte (le moteur d'origine le laisse
+        // vide tant qu'aucun état n'est publié).
+        node.media = { kind: 'text', text: this.host.getStatusText?.() ?? '' };
+      }
       if (el.def.kind === 'image' || el.def.kind === 'video') {
         node.media = el.def.props.src
           ? { kind: el.def.kind === 'video' ? 'video' : 'image', url: el.def.props.src }

@@ -5,6 +5,7 @@ import {
   buildCompanyItems,
   buildGameItems,
   buildMainItems,
+  buildPlaylistDefs,
   gameOfItem,
   LibraryData,
 } from '../../theme-engine/collectionsProvider';
@@ -28,6 +29,8 @@ const item = {
     firstLetter: 'C',
     playCount: '7',
     isFavorite: 'true',
+    numberPlayers: '1',
+    fileBase: 'ct',
   },
   media: {
     logo: 'http://x/wheel.png',
@@ -74,6 +77,45 @@ describe('mediaResolver', () => {
   it('reloadableImage : type vidéo étendu CoinOPS replie sur video', () => {
     const el = parseLayout('<layout><reloadableImage type="videoFULL"/></layout>').elements[0];
     expect(resolver.resolveReloadable(el, item)).toEqual({ kind: 'video', url: 'http://x/video.mp4' });
+  });
+
+  it('reloadableScrollingText : même résolution texte que reloadableText', () => {
+    const el = parseLayout('<layout><reloadableScrollingText type="title"/></layout>').elements[0];
+    expect(resolver.resolveReloadable(el, item)).toEqual({ kind: 'text', text: 'Chrono Trigger' });
+  });
+
+  it('textFormat et préfixes singulier/pluriel', () => {
+    const one = parseLayout(
+      '<layout><reloadableText type="numberPlayers" singlePostfix=" Player" pluralPostfix=" Players"/></layout>'
+    ).elements[0];
+    expect(resolver.resolveReloadable(one, item)).toEqual({ kind: 'text', text: '1 Player' });
+    const two = { ...item, metadata: { ...item.metadata, numberPlayers: '2' } };
+    expect(resolver.resolveReloadable(one, two)).toEqual({ kind: 'text', text: '2 Players' });
+    const fmt = parseLayout('<layout><reloadableText type="year" textFormat="(%s)"/></layout>').elements[0];
+    expect(resolver.resolveReloadable(fmt, item)).toEqual({ kind: 'text', text: '(1995)' });
+  });
+
+  it('reloadableVideo : vidéo du jeu, repli imageType si absente', () => {
+    const el = parseLayout('<layout><reloadableVideo type="video" imageType="logo"/></layout>').elements[0];
+    expect(resolver.resolveReloadable(el, item)).toEqual({ kind: 'video', url: 'http://x/video.mp4' });
+    const sansVideo = { ...item, media: { logo: 'http://x/wheel.png' } };
+    expect(resolver.resolveReloadable(el, sansVideo)).toEqual({ kind: 'image', url: 'http://x/wheel.png' });
+  });
+
+  it('reloadableAudio mode layout : fichier côté thème par nom de fichier du jeu', () => {
+    const el = parseLayout('<layout><reloadableAudio type="music" mode="layout"/></layout>').elements[0];
+    expect(resolver.resolveReloadable(el, item)).toEqual({
+      kind: 'audio',
+      url: 'http://retromad-media.localhost/themes/Arcades/collections/Super%20Nintendo/medium_artwork/music/ct.mp3',
+    });
+  });
+
+  it('reloadableImage : repli developer -> manufacturer pour les artwork génériques', () => {
+    const el = parseLayout('<layout><reloadableImage type="developer" mode="commonlayout"/></layout>').elements[0];
+    expect(resolver.resolveReloadable(el, item)).toEqual({
+      kind: 'image',
+      url: 'http://retromad-media.localhost/themes/Arcades/collections/_common/medium_artwork/developer/Square.png',
+    });
   });
 
   it('menu : vidéo prioritaire, sinon chaîne de repli artwork', () => {
@@ -177,5 +219,291 @@ describe('collectionsProvider', () => {
   it('playlist favoris : ne garde que les favoris', () => {
     const items = buildGameItems(data, 'snes', 'favorites');
     expect(items.map((i) => i.name)).toEqual(['Zelda']);
+  });
+
+  it('playlists complètes : définitions (complète, favoris, genres)', () => {
+    const defs = buildPlaylistDefs(data, 'snes');
+    expect(defs.map((d) => d.id)).toEqual(['all', 'favorites', 'genre:RPG']);
+    expect(defs.find((d) => d.id === 'genre:RPG')?.name).toBe('RPG');
+    // Aucun jeu joué : pas de playlist lastplayed.
+    expect(defs.some((d) => d.id === 'lastplayed')).toBe(false);
+  });
+
+  it('playlist par genre et lastplayed (tri par récence)', () => {
+    const data2: LibraryData = {
+      ...data,
+      games: [
+        { ...game('g1', 'Chrono Trigger'), lastPlayed: '2026-12-20T10:00:00' },
+        { ...game('g2', 'Zelda', true), lastPlayed: '2026-12-25T10:00:00', metadata: { genres: ['Aventure'] } },
+        game('g3', 'F-Zero'),
+      ],
+    };
+    expect(buildPlaylistDefs(data2, 'snes').map((d) => d.id)).toContain('lastplayed');
+    expect(buildGameItems(data2, 'snes', 'lastplayed').map((i) => i.name)).toEqual(['Zelda', 'Chrono Trigger']);
+    expect(buildGameItems(data2, 'snes', 'genre:Aventure').map((i) => i.name)).toEqual(['Zelda']);
+    expect(buildGameItems(data2, 'snes', 'genre:RPG').map((i) => i.name)).toEqual(['Chrono Trigger', 'F-Zero']);
+  });
+
+  it('tri par année (menuSort) : dates croissantes, titre en départage', () => {
+    const data3: LibraryData = {
+      ...data,
+      games: [
+        { ...game('g9', 'Recent'), metadata: { releaseDate: '1994-01-01' } },
+        { ...game('g8', 'Ancien'), metadata: { releaseDate: '1990-06-01' } },
+      ],
+    };
+    expect(buildGameItems(data3, 'snes', 'all', 'year').map((i) => i.name)).toEqual(['Ancien', 'Recent']);
+    expect(buildGameItems(data3, 'snes', 'all', 'title').map((i) => i.name)).toEqual(['Ancien', 'Recent']);
+  });
+
+  it('fileBase : nom de fichier sans extension pour les chemins du thème', () => {
+    const items = buildGameItems(data, 'snes', 'all');
+    expect(items[0].metadata.fileBase).toBe('g1');
+  });
+
+  it('métadonnées isFavorite/isLastPlayed au format yes/no', () => {
+    const items = buildGameItems(data, 'snes', 'all');
+    const fav = items.find((i) => i.name === 'Zelda');
+    const other = items.find((i) => i.name === 'Chrono Trigger');
+    expect(fav?.metadata.isFavorite).toBe('yes');
+    expect(other?.metadata.isFavorite).toBe('no');
+    expect(other?.metadata.isLastPlayed).toBe('no');
+  });
+
+  it('aucun favori : la playlist favorites n’est pas proposée', () => {
+    const dataNoFav: LibraryData = {
+      ...data,
+      games: [game('g1', 'Chrono Trigger'), game('g3', 'F-Zero')],
+    };
+    expect(buildPlaylistDefs(dataNoFav, 'snes').map((d) => d.id)).not.toContain('favorites');
+  });
+});
+
+describe('mediaResolver — correctifs d’audit V2', () => {
+  it('type="time" : horloge résolue (plus de code mort)', () => {
+    const el = parseLayout('<layout><reloadableText type="time"/></layout>').elements[0];
+    const out = new ThemeMediaResolver(() => ctx).resolveReloadable(el, item);
+    expect(out?.kind).toBe('text');
+    expect(out && out.kind === 'text' ? out.text : '').toMatch(/^\d{2}:\d{2}$/);
+  });
+
+  it('textFormat + affixes : le nombre se lit sur la valeur brute', () => {
+    const oneCtx = { ...ctx, collectionSize: 1 };
+    const el = parseLayout(
+      '<layout><reloadableText type="collectionSize" textFormat="(%s)" singlePrefix="PARTIE " pluralPrefix="PARTIES "/></layout>'
+    ).elements[0];
+    expect(new ThemeMediaResolver(() => oneCtx).resolveReloadable(el, item)).toEqual({
+      kind: 'text',
+      text: 'PARTIE (1)',
+    });
+    expect(new ThemeMediaResolver(() => ctx).resolveReloadable(el, item)).toEqual({
+      kind: 'text',
+      text: 'PARTIES (3)',
+    });
+  });
+
+  it('reloadableVideo : imageType passe avant textFallback', () => {
+    const noVideo = { ...item, media: { artwork_front: 'http://x/box.png' } };
+    const el = parseLayout(
+      '<layout><reloadableVideo type="video" imageType="artwork_front" textFallback="true"/></layout>'
+    ).elements[0];
+    expect(new ThemeMediaResolver(() => ctx).resolveReloadable(el, noVideo)).toEqual({
+      kind: 'image',
+      url: 'http://x/box.png',
+    });
+  });
+
+  it('reloadableVideo : après échec de la vidéo du thème, imageType côté thème', () => {
+    const el = parseLayout(
+      '<layout><reloadableVideo type="video" mode="commonlayout" imageType="screenshot"/></layout>'
+    ).elements[0];
+    const resolver = new ThemeMediaResolver(() => ctx);
+    const noVideo = { ...item, media: { screenshot: 'http://x/shot.png' } };
+    const themedVideo =
+      'http://retromad-media.localhost/themes/Arcades/collections/_common/medium_artwork/video/ct.mp4';
+    expect(resolver.resolveReloadable(el, noVideo, { failedUrls: [themedVideo] })).toEqual({
+      kind: 'image',
+      url: 'http://retromad-media.localhost/themes/Arcades/collections/_common/medium_artwork/screenshot/ct.png',
+    });
+  });
+
+  it('surcharge media.video appliquée aux vidéos', () => {
+    const overCtx = { ...ctx, mediaOverrides: { video: 'custom/videos' } };
+    const el = parseLayout('<layout><reloadableVideo type="video"/></layout>').elements[0];
+    expect(new ThemeMediaResolver(() => overCtx).resolveReloadable(el, item)).toEqual({
+      kind: 'video',
+      url: 'http://retromad-media.localhost/custom/videos/ct.mp4',
+    });
+  });
+
+  it('mode="system" seul : system_artwork de la collection (pas le média du jeu)', () => {
+    const el = parseLayout('<layout><reloadableImage type="logo" mode="system"/></layout>').elements[0];
+    expect(new ThemeMediaResolver(() => ctx).resolveReloadable(el, item)).toEqual({
+      kind: 'image',
+      url: 'http://retromad-media.localhost/collections/Super%20Nintendo/system_artwork/logo.png',
+    });
+  });
+
+  it('échec en cascade : default.png en dernier recours', () => {
+    const el = parseLayout('<layout><reloadableImage type="logo" mode="commonlayout"/></layout>').elements[0];
+    const themed =
+      'http://retromad-media.localhost/themes/Arcades/collections/_common/medium_artwork/logo/ct.png';
+    // Toutes les candidates ont échoué (thème, puis logo du jeu).
+    expect(
+      new ThemeMediaResolver(() => ctx).resolveReloadable(el, item, {
+        failedUrls: [themed, 'http://x/wheel.png'],
+      })
+    ).toEqual({
+      kind: 'image',
+      url: 'http://retromad-media.localhost/themes/Arcades/collections/_common/medium_artwork/logo/default.png',
+    });
+    // Sans échec du logo du jeu, c'est lui qui est servi.
+    expect(
+      new ThemeMediaResolver(() => ctx).resolveReloadable(el, item, { failedUrls: [themed] })
+    ).toEqual({ kind: 'image', url: 'http://x/wheel.png' });
+  });
+
+  it('texte de fichier : le type story vient de fileTexts', () => {
+    const el = parseLayout('<layout><reloadableScrollingText type="story"/></layout>').elements[0];
+    const fileCtx = { ...ctx, fileTexts: { story: 'Il etait une fois un plombier.' } };
+    expect(new ThemeMediaResolver(() => fileCtx).resolveReloadable(el, item)).toEqual({
+      kind: 'text',
+      text: 'Il etait une fois un plombier.',
+    });
+    expect(new ThemeMediaResolver(() => ctx).resolveReloadable(el, item)).toEqual({
+      kind: 'text',
+      text: '',
+    });
+  });
+
+  it('texte mode="system" : métadonnées de la collection parente', () => {
+    const el = parseLayout('<layout><reloadableText type="manufacturer" mode="system"/></layout>').elements[0];
+    const parentCtx = {
+      ...ctx,
+      parentItem: { id: 'system:snes', name: 'Super Nintendo', metadata: { manufacturer: 'Nintendo' }, media: {} },
+    };
+    expect(new ThemeMediaResolver(() => parentCtx).resolveReloadable(el, item)).toEqual({
+      kind: 'text',
+      text: 'Nintendo',
+    });
+    // Sans mode system, c'est le fabricant du jeu.
+    const el2 = parseLayout('<layout><reloadableText type="manufacturer"/></layout>').elements[0];
+    expect(new ThemeMediaResolver(() => parentCtx).resolveReloadable(el2, item)).toEqual({
+      kind: 'text',
+      text: 'Square',
+    });
+  });
+
+  it('type générique insensible à la casse (isfavorite -> yes.png)', () => {
+    const yesItem = { ...item, metadata: { ...item.metadata, isFavorite: 'yes' } };
+    const el = parseLayout('<layout><reloadableImage type="isfavorite" mode="commonlayout"/></layout>').elements[0];
+    expect(new ThemeMediaResolver(() => ctx).resolveReloadable(el, yesItem)).toEqual({
+      kind: 'image',
+      url: 'http://retromad-media.localhost/themes/Arcades/collections/_common/medium_artwork/isfavorite/yes.png',
+    });
+  });
+
+  it('reloadableAudio sans type : défaut "video" du format', () => {
+    const el = parseLayout('<layout><reloadableAudio/></layout>').elements[0];
+    const audioItem = { ...item, media: { video: 'http://x/video.mp4' } };
+    // Type par défaut video -> le média video de l'item est la source.
+    const out = new ThemeMediaResolver(() => ctx).resolveReloadable(el, audioItem);
+    expect(out).toEqual({ kind: 'audio', url: 'http://x/video.mp4' });
+  });
+
+  it('type libre sans mode : arborescence collections des données (défaut RetroFE)', () => {
+    const el = parseLayout('<layout><reloadableImage type="museumbox"/></layout>').elements[0];
+    expect(new ThemeMediaResolver(() => ctx).resolveReloadable(el, item)).toEqual({
+      kind: 'image',
+      url: 'http://retromad-media.localhost/collections/Super%20Nintendo/medium_artwork/museumbox/ct.png',
+    });
+  });
+
+  it('type libre sans mode : après échec de l’arbre, repli default.png des données', () => {
+    const el = parseLayout('<layout><reloadableImage type="museumbox"/></layout>').elements[0];
+    const failCtx = {
+      ...ctx,
+      failedUrls: [
+        'http://retromad-media.localhost/collections/Super%20Nintendo/medium_artwork/museumbox/ct.png',
+      ],
+    };
+    expect(new ThemeMediaResolver(() => failCtx).resolveReloadable(el, item)).toEqual({
+      kind: 'image',
+      url: 'http://retromad-media.localhost/collections/Super%20Nintendo/medium_artwork/museumbox/default.png',
+    });
+  });
+
+  it('item-collection : repli system_artwork du dossier propre (thèmes communautaires)', () => {
+    const sysItem = {
+      id: 'system:psx',
+      name: 'Sony PlayStation',
+      isCollection: true,
+      metadata: { fileBase: 'Sony PlayStation' },
+      media: {},
+    };
+    const sysCtx = {
+      ...ctx,
+      collectionName: 'Sony Interactive Entertainment',
+      collectionPathName: 'Sony Interactive Entertainment',
+    };
+    // mode="layout", type libre : d'abord medium_artwork de la collection courante…
+    const el = parseLayout('<layout><reloadableImage type="epcover" mode="layout"/></layout>').elements[0];
+    expect(new ThemeMediaResolver(() => sysCtx).resolveReloadable(el, sysItem)).toEqual({
+      kind: 'image',
+      url: 'http://retromad-media.localhost/themes/Arcades/collections/Sony%20Interactive%20Entertainment/medium_artwork/epcover/Sony%20PlayStation.png',
+    });
+    // …puis, après échec, le system_artwork du dossier propre au système.
+    const failCtx = {
+      ...sysCtx,
+      failedUrls: [
+        'http://retromad-media.localhost/themes/Arcades/collections/Sony%20Interactive%20Entertainment/medium_artwork/epcover/Sony%20PlayStation.png',
+      ],
+    };
+    expect(new ThemeMediaResolver(() => failCtx).resolveReloadable(el, sysItem, {
+      failedUrls: failCtx.failedUrls,
+    })).toEqual({
+      kind: 'image',
+      url: 'http://retromad-media.localhost/themes/Arcades/collections/Sony%20PlayStation/system_artwork/epcover.png',
+    });
+    // mode="systemlayout" : même repli après le system_artwork courant.
+    const elTop = parseLayout('<layout><reloadableImage type="eptop" mode="systemlayout"/></layout>').elements[0];
+    const failTop = {
+      ...sysCtx,
+      failedUrls: [
+        'http://retromad-media.localhost/themes/Arcades/collections/Sony%20Interactive%20Entertainment/system_artwork/eptop.png',
+      ],
+    };
+    expect(new ThemeMediaResolver(() => failTop).resolveReloadable(elTop, sysItem, {
+      failedUrls: failTop.failedUrls,
+    })).toEqual({
+      kind: 'image',
+      url: 'http://retromad-media.localhost/themes/Arcades/collections/Sony%20PlayStation/system_artwork/eptop.png',
+    });
+  });
+
+  it('item feuille (jeu) : pas de repli system_artwork propre, seulement default.png', () => {
+    const el = parseLayout('<layout><reloadableImage type="epcover" mode="layout"/></layout>').elements[0];
+    const failCtx = {
+      ...ctx,
+      failedUrls: [
+        'http://retromad-media.localhost/themes/Arcades/collections/Super%20Nintendo/medium_artwork/epcover/ct.png',
+      ],
+    };
+    expect(
+      new ThemeMediaResolver(() => failCtx).resolveReloadable(el, item, {
+        failedUrls: failCtx.failedUrls,
+      })
+    ).toEqual({
+      kind: 'image',
+      url: 'http://retromad-media.localhost/themes/Arcades/collections/Super%20Nintendo/medium_artwork/epcover/default.png',
+    });
+  });
+
+  it('type média connu sans mode : le média scrapé de l’item reste prioritaire', () => {
+    const el = parseLayout('<layout><reloadableImage type="logo"/></layout>').elements[0];
+    expect(new ThemeMediaResolver(() => ctx).resolveReloadable(el, item)).toEqual({
+      kind: 'image',
+      url: 'http://x/wheel.png',
+    });
   });
 });
