@@ -159,6 +159,10 @@ pub fn run() {
             commands::open_recordings_folder,
             commands::save_thumbnail,
             commands::save_recording_as,
+            commands::export_museum_artwork,
+            commands::list_data_files,
+            commands::open_second_screen,
+            commands::close_second_screen,
         ])
         .run(tauri::generate_context!())
         .expect("Erreur critique lors de l'exécution du moteur Rust RetroMad");

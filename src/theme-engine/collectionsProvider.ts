@@ -16,6 +16,7 @@
 import { Company, Game, System } from '../types/core';
 import { resolveMediaUrl } from '../utils/media';
 import { EngineItem } from './runtime';
+import { matchByCollectionName } from './aliases';
 
 /**
  * Identifiant de playlist : `all`, `favorites`, `lastplayed` ou
@@ -60,6 +61,14 @@ export function gameToEngineItem(game: Game, system?: System): EngineItem {
       developer: md.developer,
       genre: md.genres && md.genres.length > 0 ? md.genres.join(', ') : undefined,
       numberPlayers: md.players,
+      // Métadonnées de contrôles (V3) : ScreenScraper ne les fournit
+      // pas (vérifié dans la doc de l'API jeuInfos) — ces champs
+      // restent vides tant qu'aucune source ne les alimente, et les
+      // types nommés du moteur répondent alors vide proprement.
+      ctrlType: md.ctrlType,
+      numberButtons: md.numberButtons,
+      joyWays: md.joyWays,
+      numberJoyWays: md.joyWays,
       rating: md.rating !== undefined ? String(md.rating) : undefined,
       firstLetter: firstLetterOf(game.cleanTitle || game.title),
       playCount: String(game.playCount ?? 0),
@@ -79,6 +88,7 @@ export function gameToEngineItem(game: Game, system?: System): EngineItem {
       artwork_front: mediaUrl(game.media?.boxart2d),
       medium_front: mediaUrl(game.media?.boxart3d),
       fanart: mediaUrl(game.media?.fanart),
+      marquee: mediaUrl(game.media?.marquee),
       video: mediaUrl(game.media?.video),
     },
   };
@@ -227,6 +237,143 @@ export function buildGameItems(
     games.sort(byTitle);
   }
   return games.map((g) => gameToEngineItem(g, system));
+}
+
+/**
+ * Playlists nommées libres du format (V3) : fichiers
+ * `collections/<collection>/playlists/<nom>.txt`, une référence de jeu
+ * par ligne (nom de fichier sans extension). Références croisées :
+ * `_<Collection>:<jeu>` pioche dans une autre collection, `*` inclut
+ * toute la collection visée. Les noms de collections des fichiers se
+ * rapprochent des systèmes RetroMad par alias (voir aliases.ts).
+ */
+export interface FilePlaylistDef extends PlaylistDef {
+  /** Lignes utiles du fichier (références de jeux). */
+  lines: string[];
+}
+
+/** Découpe un fichier de playlist / .sub en références utiles. */
+export function parseNameListFile(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0 && !l.startsWith('#') && !l.startsWith(';'));
+}
+
+function fileBaseOf(game: Game): string {
+  return game.filename.replace(/\.[^.]*$/, '');
+}
+
+function findGameByFileBase(games: Game[], fileBase: string): Game | undefined {
+  const key = fileBase.toLowerCase();
+  return games.find((g) => fileBaseOf(g).toLowerCase() === key);
+}
+
+/**
+ * Résout les références d'un fichier de liste (playlist ou .sub)
+ * contre la bibliothèque : références locales au système propriétaire,
+ * références croisées `_<Collection>:<jeu>`, et `*` (toute la
+ * collection). Dédupliqué, trié par titre.
+ */
+export function resolveNameListRefs(
+  data: LibraryData,
+  ownSystemId: string,
+  lines: string[],
+  preserveOrder = false
+): EngineItem[] {
+  const byId = new Map<string, Game>();
+  const addGame = (g: Game | undefined) => {
+    if (g && !byId.has(g.id)) byId.set(g.id, g);
+  };
+  const addWholeSystem = (systemId: string) => {
+    for (const g of data.games) if (g.systemId === systemId) addGame(g);
+  };
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (line.startsWith('_')) {
+      const sep = line.indexOf(':');
+      if (sep <= 1) continue;
+      const system = matchByCollectionName(line.slice(1, sep), data.systems);
+      if (!system) continue;
+      const ref = line.slice(sep + 1).trim();
+      if (ref === '*') addWholeSystem(system.id);
+      else addGame(findGameByFileBase(data.games.filter((g) => g.systemId === system.id), ref));
+    } else if (line === '*') {
+      addWholeSystem(ownSystemId);
+    } else {
+      addGame(findGameByFileBase(data.games.filter((g) => g.systemId === ownSystemId), line));
+    }
+  }
+  const ordered = [...byId.values()];
+  // Par défaut (sous-collections .sub) : tri par titre, comme les
+  // collections RetroFE. Pour une playlist fichier, l'ordre du fichier
+  // fait foi (preserveOrder) : l'ordre d'insertion de la Map le conserve.
+  if (!preserveOrder) {
+    ordered.sort((a, b) => (a.cleanTitle || a.title).localeCompare(b.cleanTitle || b.title));
+  }
+  const systemOf = (g: Game) => data.systems.find((s) => s.id === g.systemId);
+  return ordered.map((g) => gameToEngineItem(g, systemOf(g)));
+}
+
+/** Items d'une playlist nommée libre : l'ordre du fichier est conservé. */
+export function buildFilePlaylistItems(
+  data: LibraryData,
+  ownSystemId: string,
+  def: FilePlaylistDef
+): EngineItem[] {
+  return resolveNameListRefs(data, ownSystemId, def.lines, true);
+}
+
+/**
+ * Sous-collections `.sub` du format (V3) : un dossier
+ * `collections/<Nom>/` contenant des fichiers `<Collection>.sub`
+ * définit une collection virtuelle dont les jeux sont piochés dans
+ * les collections nommées par les fichiers (fichier vide = toute la
+ * collection). Elle apparaît comme un item de la collection Main.
+ */
+export interface SubCollectionDef {
+  /** Nom du dossier (nom de la sous-collection). */
+  name: string;
+  /** Fichiers .sub : nom de collection référencée + lignes utiles. */
+  files: { collectionName: string; lines: string[] }[];
+}
+
+/** Item de Main représentant une sous-collection .sub. */
+export function subCollectionToEngineItem(def: SubCollectionDef, gameCount: number): EngineItem {
+  return {
+    id: `sub:${def.name}`,
+    name: def.name,
+    isCollection: true,
+    metadata: {
+      title: def.name,
+      collectionSize: String(gameCount),
+      firstLetter: firstLetterOf(def.name),
+    },
+    media: {},
+  };
+}
+
+/** Jeux d'une sous-collection .sub (fusion des collections référencées). */
+export function buildSubCollectionItems(data: LibraryData, def: SubCollectionDef): EngineItem[] {
+  const byId = new Map<string, Game>();
+  for (const file of def.files) {
+    const system = matchByCollectionName(file.collectionName, data.systems);
+    if (!system) continue;
+    if (file.lines.length === 0) {
+      // Fichier .sub vide : toute la collection, selon ses règles.
+      for (const g of data.games) if (g.systemId === system.id) byId.set(g.id, g);
+    } else {
+      for (const item of resolveNameListRefs(data, system.id, file.lines)) {
+        const g = gameOfItem(data, item);
+        if (g) byId.set(g.id, g);
+      }
+    }
+  }
+  const games = [...byId.values()].sort((a, b) =>
+    (a.cleanTitle || a.title).localeCompare(b.cleanTitle || b.title)
+  );
+  return games.map((g) => gameToEngineItem(g, data.systems.find((s) => s.id === g.systemId)));
 }
 
 /** Retrouve le jeu source d'un item (ou undefined). */

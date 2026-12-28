@@ -19,6 +19,7 @@
 
 import { MenuDef, ThemeElement, parseModeFlags } from './model';
 import { EngineItem, ResolvedMedia } from './runtime';
+import { collectionFolderCandidates } from './aliases';
 
 /** Contexte de résolution, fourni par la vue à chaque appel. */
 export interface ResolverContext {
@@ -68,6 +69,7 @@ const TEXT_TYPES = new Set([
   'score',
   'ctrlType',
   'numberButtons',
+  'joyWays',
   'numberPlayers',
   'numberJoyWays',
   'firstLetter',
@@ -299,6 +301,13 @@ export class ThemeMediaResolver {
   private resolveReloadableInner(el: ThemeElement, item: EngineItem | null): ResolvedMedia | null {
     const type = el.props.type ?? '';
     const ctx = this.ctx();
+    if (el.kind === 'reloadableHiscores') {
+      // Table des meilleurs scores de l'item (une ligne par entrée).
+      // RetroMad n'a aujourd'hui aucune source de hiscores (ni fichiers
+      // .hi MAME ni équivalent console) : la métadonnée reste absente
+      // et l'élément répond un texte vide — il ne casse pas le thème.
+      return { kind: 'text', text: item?.metadata.hiscores ?? '' };
+    }
     if (el.kind === 'reloadableText' || el.kind === 'reloadableScrollingText') {
       // Type `file` et types-fichiers (story…) : texte lu depuis un
       // fichier par la vue (ctx.fileTexts), absent sinon.
@@ -346,8 +355,9 @@ export class ThemeMediaResolver {
       if (this.urlOk(url)) return { kind: 'image', url };
     }
     if (EXTENDED_VIDEO_TYPES.has(type)) {
-      const v = item?.media.video;
-      if (v && this.urlOk(v)) return { kind: 'video', url: v };
+      for (const candidate of [item?.media[type], item?.media.video]) {
+        if (candidate && this.urlOk(candidate)) return { kind: 'video', url: candidate };
+      }
     }
     if (MEDIA_TYPES.has(type) && item) {
       const url = item.media[type];
@@ -405,9 +415,14 @@ export class ThemeMediaResolver {
     }
     if (item) {
       if (isVideo) {
+        // Types vidéo étendus CoinOPS (V3) : le média du type exact
+        // d'abord (videoFULL…), puis repli ordonné vers `video`.
         const videoType = EXTENDED_VIDEO_TYPES.has(type) ? 'video' : type;
-        const url = item.media[videoType] ?? item.media.video;
-        if (url && this.urlOk(url)) return { kind: 'video', url };
+        // Chaque candidat est vérifié séparément : un média exact en
+        // échec (404 connu) ne doit pas bloquer le repli vers `video`.
+        for (const candidate of [item.media[type], item.media[videoType], item.media.video]) {
+          if (candidate && this.urlOk(candidate)) return { kind: 'video', url: candidate };
+        }
       } else {
         const url = item.media[type];
         if (url && this.urlOk(url)) return { kind: 'audio', url };
@@ -462,33 +477,50 @@ export class ThemeMediaResolver {
     if (!item) return null;
     const ctx = this.ctx();
     const root = flags.layout ? ctx.themeBaseUrl : this.dataBase();
-    const collectionPart = flags.menu
-      ? 'menu'
+    // Noms de dossiers de collection candidats (V3) : le nom exact,
+    // puis les alias RetroFE / CoinOPS du même système (ex. « Super
+    // Nintendo » → « Super Nintendo Entertainment System »). La
+    // cascade d'échecs écarte les dossiers absents un à un.
+    const collectionParts = flags.menu
+      ? ['menu']
       : flags.common
-        ? '_common'
-        : encodePath(this.collectionPath());
+        ? ['_common']
+        : collectionFolderCandidates(this.collectionPath()).map(encodePath);
     const ext = mediaKind === 'video' ? 'mp4' : mediaKind === 'audio' ? 'mp3' : 'png';
+    // Repli ordonné des types vidéo étendus CoinOPS (V3) : le type
+    // exact d'abord, puis le type standard `video` dans la même
+    // arborescence, avant tout repli sur le média de l'item.
+    const typeChain =
+      mediaKind === 'video' && EXTENDED_VIDEO_TYPES.has(type) ? [type, 'video'] : [type];
     // Cascade fidèle à ReloadableMedia::getComponent : chaque candidat
     // est tenté dans l'ordre, les URL déjà en échec sont sautées. Pour
     // un item qui est lui-même une collection (système, fabricant),
     // RetroFE retombe sur l'artwork « système » du dossier propre à
     // l'item : `collections/<nom de l'item>/system_artwork/<type>`.
     const candidates: string[] = [];
-    if (flags.system) {
-      candidates.push(
-        `${root}collections/${collectionPart}/system_artwork/${encodeURIComponent(type)}.${ext}`
-      );
-    } else {
-      const basename = this.basenameFor(type, item);
-      if (!basename) return null;
-      candidates.push(
-        `${root}collections/${collectionPart}/medium_artwork/${encodeURIComponent(type)}/${encodeURIComponent(basename)}.${ext}`
-      );
-    }
-    if (item.isCollection && !flags.menu) {
-      const ownPart = flags.common ? '_common' : encodePath(item.name);
-      const url = `${root}collections/${ownPart}/system_artwork/${encodeURIComponent(type)}.${ext}`;
-      if (!candidates.includes(url)) candidates.push(url);
+    for (const t of typeChain) {
+      for (const part of collectionParts) {
+        if (flags.system) {
+          candidates.push(
+            `${root}collections/${part}/system_artwork/${encodeURIComponent(t)}.${ext}`
+          );
+        } else {
+          const basename = this.basenameFor(t, item);
+          if (!basename) continue;
+          candidates.push(
+            `${root}collections/${part}/medium_artwork/${encodeURIComponent(t)}/${encodeURIComponent(basename)}.${ext}`
+          );
+        }
+      }
+      if (item.isCollection && !flags.menu) {
+        const ownParts = flags.common
+          ? ['_common']
+          : collectionFolderCandidates(item.name).map(encodePath);
+        for (const part of ownParts) {
+          const url = `${root}collections/${part}/system_artwork/${encodeURIComponent(t)}.${ext}`;
+          if (!candidates.includes(url)) candidates.push(url);
+        }
+      }
     }
     for (const url of candidates) {
       if (this.urlOk(url)) return { kind: mediaKind, url };

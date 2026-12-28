@@ -423,8 +423,11 @@ describe('mediaResolver — correctifs d’audit V2', () => {
     const el = parseLayout('<layout><reloadableImage type="museumbox"/></layout>').elements[0];
     const failCtx = {
       ...ctx,
+      // V3 : la cascade inclut les dossiers alias du même système.
       failedUrls: [
         'http://retromad-media.localhost/collections/Super%20Nintendo/medium_artwork/museumbox/ct.png',
+        'http://retromad-media.localhost/collections/Super%20Nintendo%20Entertainment%20System/medium_artwork/museumbox/ct.png',
+        'http://retromad-media.localhost/collections/SNES/medium_artwork/museumbox/ct.png',
       ],
     };
     expect(new ThemeMediaResolver(() => failCtx).resolveReloadable(el, item)).toEqual({
@@ -485,8 +488,11 @@ describe('mediaResolver — correctifs d’audit V2', () => {
     const el = parseLayout('<layout><reloadableImage type="epcover" mode="layout"/></layout>').elements[0];
     const failCtx = {
       ...ctx,
+      // V3 : la cascade inclut les dossiers alias du même système.
       failedUrls: [
         'http://retromad-media.localhost/themes/Arcades/collections/Super%20Nintendo/medium_artwork/epcover/ct.png',
+        'http://retromad-media.localhost/themes/Arcades/collections/Super%20Nintendo%20Entertainment%20System/medium_artwork/epcover/ct.png',
+        'http://retromad-media.localhost/themes/Arcades/collections/SNES/medium_artwork/epcover/ct.png',
       ],
     };
     expect(
@@ -504,6 +510,99 @@ describe('mediaResolver — correctifs d’audit V2', () => {
     expect(new ThemeMediaResolver(() => ctx).resolveReloadable(el, item)).toEqual({
       kind: 'image',
       url: 'http://x/wheel.png',
+    });
+  });
+});
+
+describe('mediaResolver — V3 (alias, vidéo étendue, hiscores)', () => {
+  const BASE = 'http://retromad-media.localhost/themes/Arcades/';
+  // Données : « Super Nintendo Entertainment System » (nom long) ;
+  // le thème range son artwork sous « Super Nintendo » (alias).
+  const longCtx = {
+    themeBaseUrl: BASE,
+    collectionName: 'Super Nintendo Entertainment System',
+    playlistName: 'all',
+    collectionSize: 1,
+    collectionIndex: 0,
+  };
+  const sysItem = buildCompanyItems(data, 'nintendo').find((i) => i.name === 'Super Nintendo')!;
+
+  it('alias : l’artwork système se lie sous le nom court du thème', () => {
+    const el = parseLayout('<layout><reloadableImage type="epcover" mode="layout"/></layout>').elements[0];
+    const long = 'Super%20Nintendo%20Entertainment%20System';
+    const failedUrls = [
+      `${BASE}collections/${long}/system_artwork/epcover.png`,
+      `${BASE}collections/${long}/medium_artwork/epcover/Super%20Nintendo.png`,
+      `${BASE}collections/Super%20Nintendo/medium_artwork/epcover/Super%20Nintendo.png`,
+      `${BASE}collections/SNES/medium_artwork/epcover/Super%20Nintendo.png`,
+      `http://retromad-media.localhost/collections/${long}/system_artwork/epcover.png`,
+      `http://retromad-media.localhost/collections/${long}/medium_artwork/epcover/Super%20Nintendo.png`,
+    ];
+    expect(
+      new ThemeMediaResolver(() => longCtx).resolveReloadable(el, sysItem, { failedUrls })
+    ).toEqual({
+      kind: 'image',
+      url: `${BASE}collections/Super%20Nintendo/system_artwork/epcover.png`,
+    });
+  });
+
+  it('vidéo étendue CoinOPS : le média direct du type gagne', () => {
+    const el = parseLayout('<layout><reloadableVideo type="videoFULL"/></layout>').elements[0];
+    const riche = { ...item, media: { videoFULL: 'http://x/full.mp4', video: 'http://x/v.mp4' } };
+    expect(new ThemeMediaResolver(() => ctx).resolveReloadable(el, riche)).toEqual({
+      kind: 'video',
+      url: 'http://x/full.mp4',
+    });
+  });
+
+  it('vidéo étendue CoinOPS : média exact en échec → repli vers la vidéo', () => {
+    const el = parseLayout('<layout><reloadableVideo type="videoFULL"/></layout>').elements[0];
+    const riche = { ...item, media: { videoFULL: 'http://x/full.mp4', video: 'http://x/v.mp4' } };
+    // Le média exact est connu en échec : il ne doit pas bloquer le repli.
+    expect(
+      new ThemeMediaResolver(() => ctx).resolveReloadable(el, riche, {
+        failedUrls: ['http://x/full.mp4'],
+      })
+    ).toEqual({ kind: 'video', url: 'http://x/v.mp4' });
+  });
+
+  it('vidéo étendue CoinOPS : repli ordonné vers la vidéo du jeu', () => {
+    const el = parseLayout('<layout><reloadableVideo type="videoCAB"/></layout>').elements[0];
+    const failedUrls = ['.mp4', '.webm', '.mkv', '.avi'].flatMap((ext) => [
+      `${BASE}collections/Super%20Nintendo/medium_artwork/videoCAB/ct${ext}`,
+      `http://retromad-media.localhost/collections/Super%20Nintendo/medium_artwork/videoCAB/ct${ext}`,
+      `${BASE}collections/Super%20Nintendo%20Entertainment%20System/medium_artwork/videoCAB/ct${ext}`,
+      `http://retromad-media.localhost/collections/Super%20Nintendo%20Entertainment%20System/medium_artwork/videoCAB/ct${ext}`,
+    ]);
+    expect(new ThemeMediaResolver(() => ctx).resolveReloadable(el, item, { failedUrls })).toEqual({
+      kind: 'video',
+      url: 'http://x/video.mp4',
+    });
+  });
+
+  it('hiscores : vide propre sans donnée, texte quand la métadonnée existe', () => {
+    const el = parseLayout('<layout><reloadableHiscores/></layout>').elements[0];
+    expect(new ThemeMediaResolver(() => ctx).resolveReloadable(el, item)).toEqual({
+      kind: 'text',
+      text: '',
+    });
+    const avec = { ...item, metadata: { ...item.metadata, hiscores: 'AAA  10000\nBBB   5000' } };
+    expect(new ThemeMediaResolver(() => ctx).resolveReloadable(el, avec)).toEqual({
+      kind: 'text',
+      text: 'AAA  10000\nBBB   5000',
+    });
+  });
+
+  it('contrôles : les types nommés répondent la métadonnée ou vide', () => {
+    const el = parseLayout('<layout><reloadableText type="ctrlType"/></layout>').elements[0];
+    expect(new ThemeMediaResolver(() => ctx).resolveReloadable(el, item)).toEqual({
+      kind: 'text',
+      text: '',
+    });
+    const avec = { ...item, metadata: { ...item.metadata, ctrlType: 'trackball' } };
+    expect(new ThemeMediaResolver(() => ctx).resolveReloadable(el, avec)).toEqual({
+      kind: 'text',
+      text: 'trackball',
     });
   });
 });

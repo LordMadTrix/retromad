@@ -16,7 +16,7 @@ use chrono::{DateTime, Utc};
 use regex::Regex;
 use std::collections::HashSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State, WebviewWindow};
@@ -1515,4 +1515,279 @@ pub async fn save_recording_as(
         size: Some(size),
         error: None,
     })
+}
+
+// ======================================================================
+// Moteur de thèmes RetroFE — V3
+// ======================================================================
+
+/// Nettoie un segment de chemin pour l'arborescence RetroFE exportée
+/// (les noms de systèmes RetroMad peuvent contenir « / », « : »…).
+fn sanitize_export_segment(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| {
+            if matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect();
+    cleaned.trim().trim_matches('.').to_string()
+}
+
+/// Résout le fichier local d'un média stocké (valeur relative du type
+/// `media/boxarts/<id>.png`), comme le protocole média : données de
+/// l'application, cache média, puis `public/` du projet. Les URL
+/// distantes ne sont pas des fichiers : None.
+fn resolve_stored_media_file(storage: &StorageService, rel_value: &str) -> Option<PathBuf> {
+    let rel = rel_value.trim();
+    if rel.is_empty() || rel.starts_with("http://") || rel.starts_with("https://") || rel.contains("://") {
+        return None;
+    }
+    let rel_path = Path::new(rel);
+    // Sécurité : refuser les chemins absolus et les traversées « .. »
+    // (une valeur de games.json ne doit jamais sortir des racines).
+    if rel_path.is_absolute()
+        || rel_path
+            .components()
+            .any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_)))
+    {
+        return None;
+    }
+    let direct = storage.get_data_dir().join(rel_path);
+    if direct.is_file() {
+        return Some(direct);
+    }
+    if let Ok(stripped) = rel_path.strip_prefix("media") {
+        let in_media = storage.media_dir.join(stripped);
+        if in_media.is_file() {
+            return Some(in_media);
+        }
+    } else {
+        let in_media = storage.media_dir.join(rel_path);
+        if in_media.is_file() {
+            return Some(in_media);
+        }
+    }
+    let in_public = storage.project_root.join("public").join(rel_path);
+    if in_public.is_file() {
+        return Some(in_public);
+    }
+    None
+}
+
+/// Exporte (COPIE, jamais de déplacement) les images du Musée —
+/// les médias scrapés des jeux — vers l'arborescence RetroFE
+/// `public/collections/<collection>/medium_artwork/<type>/<jeu>.<ext>`
+/// du projet, là où les thèmes viennent les lire. Re-export propre :
+/// un fichier déjà présent avec la même taille n'est pas recopié.
+#[tauri::command]
+pub async fn export_museum_artwork(
+    state: State<'_, AppState>,
+) -> Result<MuseumExportReport, String> {
+    let storage = Arc::clone(&state.storage);
+    tokio::task::spawn_blocking(move || {
+        let games = storage.get_games();
+        let systems = storage.get_systems();
+        let root = storage.project_root.join("public").join("collections");
+        let mut report = MuseumExportReport {
+            root: root.to_string_lossy().to_string(),
+            total_copied: 0,
+            total_skipped: 0,
+            total_missing: 0,
+            collections: Vec::new(),
+        };
+        for system in &systems {
+            let sys_games: Vec<&Game> = games.iter().filter(|g| g.system_id == system.id).collect();
+            if sys_games.is_empty() {
+                continue;
+            }
+            let sys_seg = sanitize_export_segment(&system.name);
+            if sys_seg.is_empty() {
+                continue;
+            }
+            let collection_dir = root.join(sys_seg).join("medium_artwork");
+            let mut col_count = MuseumExportCollectionCount {
+                collection: system.name.clone(),
+                copied: 0,
+                types: Vec::new(),
+            };
+            for game in sys_games {
+                let m = &game.media;
+                let mapping: [(&str, &Option<String>); 9] = [
+                    ("logo", &m.wheel),
+                    ("boxart", &m.boxart2d),
+                    ("artwork_front", &m.boxart2d),
+                    ("medium_front", &m.boxart3d),
+                    ("screenshot", &m.snap),
+                    ("screentitle", &m.title_screen),
+                    ("fanart", &m.fanart),
+                    ("video", &m.video),
+                    ("marquee", &m.marquee),
+                ];
+                let file_base = Path::new(&game.filename)
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or(&game.title)
+                    .to_string();
+                for (media_type, value) in mapping {
+                    let Some(rel_value) = value.as_deref() else {
+                        continue;
+                    };
+                    let tc = match col_count.types.iter_mut().find(|t| t.media_type == media_type) {
+                        Some(t) => t,
+                        None => {
+                            col_count.types.push(MuseumExportTypeCount {
+                                media_type: media_type.to_string(),
+                                copied: 0,
+                                skipped: 0,
+                                missing: 0,
+                            });
+                            col_count.types.last_mut().unwrap()
+                        }
+                    };
+                    let Some(src) = resolve_stored_media_file(&storage, rel_value) else {
+                        tc.missing += 1;
+                        report.total_missing += 1;
+                        continue;
+                    };
+                    let clean_base = sanitize_export_segment(&file_base);
+                    if clean_base.is_empty() {
+                        tc.missing += 1;
+                        report.total_missing += 1;
+                        continue;
+                    }
+                    let ext = src
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .unwrap_or("png")
+                        .to_string();
+                    let dest = collection_dir
+                        .join(media_type)
+                        .join(format!("{}.{}", clean_base, ext));
+                    let src_size = fs::metadata(&src).map(|md| md.len()).unwrap_or(0);
+                    let dest_size = fs::metadata(&dest).map(|md| md.len()).ok();
+                    if dest_size == Some(src_size) && src_size > 0 {
+                        tc.skipped += 1;
+                        report.total_skipped += 1;
+                        continue;
+                    }
+                    if let Some(parent) = dest.parent() {
+                        let _ = fs::create_dir_all(parent);
+                    }
+                    match fs::copy(&src, &dest) {
+                        Ok(_) => {
+                            tc.copied += 1;
+                            col_count.copied += 1;
+                            report.total_copied += 1;
+                        }
+                        Err(_) => {
+                            tc.missing += 1;
+                            report.total_missing += 1;
+                        }
+                    }
+                }
+            }
+            if !col_count.types.is_empty() {
+                report.collections.push(col_count);
+            }
+        }
+        Ok(report)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Liste les NOMS d'entrées (fichiers, ou dossiers si `dirs`) d'un
+/// dossier relatif des arborescences `themes/` / `collections/`, en
+/// fusionnant les racines dans l'ordre de résolution du protocole
+/// média (public/, dossier de l'exe, données de l'application). Sert
+/// au moteur de thèmes : playlists (`collections/<c>/playlists/*.txt`)
+/// et sous-collections `.sub`.
+#[tauri::command]
+pub async fn list_data_files(
+    state: State<'_, AppState>,
+    dir: String,
+    dirs: bool,
+) -> Result<Vec<String>, String> {
+    let storage = Arc::clone(&state.storage);
+    tokio::task::spawn_blocking(move || {
+        let mut rel = PathBuf::new();
+        for comp in Path::new(dir.trim()).components() {
+            match comp {
+                std::path::Component::Normal(part) => rel.push(part),
+                std::path::Component::CurDir => {}
+                _ => return Err("Chemin refusé.".to_string()),
+            }
+        }
+        let first = rel
+            .components()
+            .next()
+            .and_then(|c| match c {
+                std::path::Component::Normal(s) => s.to_str().map(|v| v.to_string()),
+                _ => None,
+            })
+            .unwrap_or_default();
+        let first_lower = first.to_lowercase();
+        if first_lower != "themes" && first_lower != "collections" {
+            return Err("Dossier hors arborescences thèmes/collections.".to_string());
+        }
+        let roots = [
+            storage.project_root.join("public"),
+            storage.portable_dir.clone(),
+            storage.get_data_dir().to_path_buf(),
+        ];
+        let mut names = std::collections::BTreeSet::new();
+        for root in roots {
+            if let Ok(entries) = fs::read_dir(root.join(&rel)) {
+                for entry in entries.flatten() {
+                    let is_match = entry
+                        .file_type()
+                        .map(|t| if dirs { t.is_dir() } else { t.is_file() })
+                        .unwrap_or(false);
+                    if is_match {
+                        names.insert(entry.file_name().to_string_lossy().to_string());
+                    }
+                }
+            }
+        }
+        Ok(names.into_iter().collect())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Ouvre (ou ramène au premier plan) la fenêtre du second écran des
+/// thèmes RetroFE (label `marquee`) : elle charge la même application
+/// avec `?window=marquee&theme=<nom>` et rend le layout `monitor="1"`.
+#[tauri::command]
+pub async fn open_second_screen(app: AppHandle, theme: String) -> Result<bool, String> {
+    use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+    if let Some(win) = app.get_webview_window("marquee") {
+        let _ = win.show();
+        let _ = win.set_focus();
+        return Ok(true);
+    }
+    let url = format!(
+        "index.html?window=marquee&theme={}",
+        urlencoding::encode(&theme)
+    );
+    WebviewWindowBuilder::new(&app, "marquee", WebviewUrl::App(url.into()))
+        .title("RetroMad — Second écran (thème RetroFE)")
+        .inner_size(1280.0, 720.0)
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+/// Ferme la fenêtre du second écran si elle est ouverte.
+#[tauri::command]
+pub async fn close_second_screen(app: AppHandle) -> Result<bool, String> {
+    use tauri::Manager;
+    if let Some(win) = app.get_webview_window("marquee") {
+        win.close().map_err(|e| e.to_string())?;
+    }
+    Ok(true)
 }

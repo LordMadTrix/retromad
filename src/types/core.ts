@@ -123,6 +123,12 @@ export interface GameMetadata {
   synopsis?: string;
   esrbOrPegi?: string;
   coop?: boolean;
+  /** Type de contrôle principal (V3, moteur de thèmes) — aucune source actuelle ne l'alimente. */
+  ctrlType?: string;
+  /** Nombre de boutons (V3, moteur de thèmes) — aucune source actuelle ne l'alimente. */
+  numberButtons?: string;
+  /** Directions du joystick (V3, moteur de thèmes) — aucune source actuelle ne l'alimente. */
+  joyWays?: string;
 }
 
 export interface GameMedia {
@@ -134,6 +140,8 @@ export interface GameMedia {
   video?: string;
   manual?: string;
   fanart?: string;
+  /** Marquee du jeu (V3) — fourni par ScreenScraper (type `marquee`), surtout arcade. */
+  marquee?: string;
 }
 
 export interface Game {

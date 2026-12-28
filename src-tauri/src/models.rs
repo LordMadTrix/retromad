@@ -210,6 +210,15 @@ pub struct GameMetadata {
     pub esrb_or_pegi: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub coop: Option<bool>,
+    /// Type de contrôle principal (V3, types nommés du moteur de
+    /// thèmes) — ScreenScraper ne le fournit pas : reste absent tant
+    /// qu'aucune source ne l'alimente.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ctrl_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub number_buttons: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub joy_ways: Option<String>,
 }
 
 impl GameMetadata {
@@ -241,6 +250,15 @@ impl GameMetadata {
         if other.coop.is_some() {
             self.coop = other.coop;
         }
+        if other.ctrl_type.is_some() {
+            self.ctrl_type.clone_from(&other.ctrl_type);
+        }
+        if other.number_buttons.is_some() {
+            self.number_buttons.clone_from(&other.number_buttons);
+        }
+        if other.joy_ways.is_some() {
+            self.joy_ways.clone_from(&other.joy_ways);
+        }
     }
 }
 
@@ -263,6 +281,9 @@ pub struct GameMedia {
     pub manual: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fanart: Option<String>,
+    /// Marquee du jeu (V3) — ScreenScraper, type `marquee`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub marquee: Option<String>,
 }
 
 impl GameMedia {
@@ -290,6 +311,9 @@ impl GameMedia {
         }
         if other.fanart.is_some() {
             self.fanart.clone_from(&other.fanart);
+        }
+        if other.marquee.is_some() {
+            self.marquee.clone_from(&other.marquee);
         }
     }
 }
@@ -719,4 +743,37 @@ pub struct InstallAllExtensionsResult {
     pub success: usize,
     pub failed: usize,
     pub total: usize,
+}
+
+/// Compteurs d'export des images du Musée pour un type d'artwork (V3).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MuseumExportTypeCount {
+    pub media_type: String,
+    pub copied: usize,
+    /// Déjà présents et identiques (re-export sans doublon).
+    pub skipped: usize,
+    /// Source absente ou distante (URL) : rien à copier.
+    pub missing: usize,
+}
+
+/// Compteurs d'export pour une collection (un système).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MuseumExportCollectionCount {
+    pub collection: String,
+    pub copied: usize,
+    pub types: Vec<MuseumExportTypeCount>,
+}
+
+/// Rapport de la commande `export_museum_artwork` (V3).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MuseumExportReport {
+    /// Racine de l'arborescence écrite (`public/collections` du projet).
+    pub root: String,
+    pub total_copied: usize,
+    pub total_skipped: usize,
+    pub total_missing: usize,
+    pub collections: Vec<MuseumExportCollectionCount>,
 }

@@ -205,3 +205,14 @@ describe('mergeLayouts — sur-layout d’écran additif', () => {
     expect(merged.sounds.load).toBe('c.wav');
   });
 });
+
+describe('reloadableHiscores (V3)', () => {
+  it('l’élément est reconnu par le parseur', () => {
+    const layout = parseLayout(
+      '<layout width="1920" height="1080"><reloadableHiscores x="10" y="20" fontSize="24"/></layout>'
+    );
+    expect(layout.elements).toHaveLength(1);
+    expect(layout.elements[0].kind).toBe('reloadableHiscores');
+    expect(layout.elements[0].props.x).toBe('10');
+  });
+});

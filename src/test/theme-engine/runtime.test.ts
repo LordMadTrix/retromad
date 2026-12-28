@@ -586,3 +586,38 @@ describe('runtime — reflet et conteneur (V2)', () => {
     expect(node.props.containerWidth).toBeCloseTo(300);
   });
 });
+
+describe('runtime — filtre monitor (second écran, V3)', () => {
+  const XML2 = `
+<layout width="1920" height="1080">
+  <image src="images/principal.png" x="0" y="0" width="100" height="100"/>
+  <image src="images/marquee.png" x="0" y="0" width="1920" height="400" monitor="1"/>
+</layout>`;
+
+  it('sans option : tous les éléments sont rendus (écran principal historique)', () => {
+    const rt = new ThemeRuntime(parseLayout(XML2), makeHost());
+    rt.setCollection(makeItems(1), 'Main');
+    rt.enter();
+    const srcs = rt.getSnapshot().map((n) => n.media?.kind === 'image' ? n.media.url : '');
+    expect(srcs).toContain('images/principal.png');
+    expect(srcs).toContain('images/marquee.png');
+  });
+
+  it('monitor 1 : seuls les éléments monitor="1" sont rendus', () => {
+    const rt = new ThemeRuntime(parseLayout(XML2), makeHost(), { monitor: 1 });
+    rt.setCollection(makeItems(1), 'Main');
+    rt.enter();
+    const nodes = rt.getSnapshot().filter((n) => n.kind === 'image');
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].media).toEqual({ kind: 'image', url: 'images/marquee.png' });
+  });
+
+  it('monitor 0 : les éléments monitor="1" sont exclus de l’écran principal', () => {
+    const rt = new ThemeRuntime(parseLayout(XML2), makeHost(), { monitor: 0 });
+    rt.setCollection(makeItems(1), 'Main');
+    rt.enter();
+    const nodes = rt.getSnapshot().filter((n) => n.kind === 'image');
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].media).toEqual({ kind: 'image', url: 'images/principal.png' });
+  });
+});

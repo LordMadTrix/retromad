@@ -32,16 +32,23 @@ import {
   skipListFromConf,
 } from '../theme-engine/settings';
 import {
+  FilePlaylistDef,
   LibraryData,
   PlaylistName,
+  SubCollectionDef,
   buildCompanyItems,
+  buildFilePlaylistItems,
   buildGameItems,
   buildMainItems,
   buildPlaylistDefs,
+  buildSubCollectionItems,
   companyOfItem,
   gameOfItem,
+  parseNameListFile,
+  subCollectionToEngineItem,
   systemOfItem,
 } from '../theme-engine/collectionsProvider';
+import { collectionFolderCandidates } from '../theme-engine/aliases';
 
 interface RetroFEThemeViewProps {
   games: Game[];
@@ -63,6 +70,8 @@ interface NavState {
   companyId: string | null;
   systemId: string | null;
   systemName: string;
+  /** Sous-collection `.sub` ouverte (niveau 2 sans système, V3). */
+  subName: string | null;
   playlist: PlaylistName;
   selectionStack: number[];
 }
@@ -107,6 +116,7 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
     companyId: null,
     systemId: null,
     systemName: '',
+    subName: null,
     playlist: 'all',
     selectionStack: [],
   });
@@ -144,6 +154,28 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
   const fileTextCacheRef = useRef(new Map<string, string | null>());
   // Demande de revérification de layout pendant un échange en cours.
   const pendingLayoutRecheckRef = useRef(false);
+  // V3 : playlists nommées libres du système courant (fichiers
+  // playlists/*.txt), chargées à l'entrée dans le système.
+  const filePlaylistsRef = useRef<{ systemId: string; defs: FilePlaylistDef[] }>({
+    systemId: '',
+    defs: [],
+  });
+  const [, setFilePlaylistTick] = useState(0);
+  // V3 : sous-collections .sub découvertes dans collections/, et le
+  // layout venu d'une autre collection (cache par collection).
+  const subCollectionsRef = useRef<SubCollectionDef[]>([]);
+  const [, setSubTick] = useState(0);
+  const otherLayoutCacheRef = useRef(new Map<string, { base: string; layout: ThemeLayout } | null>());
+  const resolveOtherLayoutRef = useRef<
+    (
+      pathName: string,
+      fetchLayout: (base: string) => Promise<ThemeLayout | null>
+    ) => Promise<{ base: string; layout: ThemeLayout } | null>
+  >(async () => null);
+  // V3 : fenêtre du second écran (marquee) ouverte ou non.
+  const secondScreenOpenRef = useRef(false);
+  // Publication de l'état de navigation vers le second écran (assignée plus bas).
+  const publishSecondScreenRef = useRef<() => void>(() => {});
   // Dimensions naturelles des médias (pour reflet/container sans taille explicite).
   const [naturalDims, setNaturalDims] = useState<Record<string, { w: number; h: number }>>({});
   // Items de menu dont l'image a échoué : repli sur le nom en texte.
@@ -178,15 +210,48 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
     [themeBase]
   );
 
+  /** Racine des données (au-dessus de `themes/`), pour les fichiers des collections. */
+  const dataBaseUrl = useCallback((): string => {
+    const idx = themeBase.indexOf('/themes/');
+    return idx >= 0 ? themeBase.slice(0, idx + 1) : themeBase;
+  }, [themeBase]);
+
+  /** Toutes les définitions de playlists du système courant (générées + fichiers .txt, V3). */
+  const allPlaylistDefs = useCallback((): Array<{ id: string; name: string }> => {
+    const nav = navRef.current;
+    if (nav.level !== 2 || !nav.systemId) return [];
+    const base = buildPlaylistDefs(dataRef.current, nav.systemId);
+    const files = filePlaylistsRef.current.systemId === nav.systemId ? filePlaylistsRef.current.defs : [];
+    return [...base, ...files];
+  }, []);
+
   const currentItems = useCallback((): { items: EngineItem[]; name: string } => {
     const nav = navRef.current;
     const data = dataRef.current;
-    if (nav.level === 0) return { items: buildMainItems(data), name: 'Main' };
+    if (nav.level === 0) {
+      const items = buildMainItems(data);
+      // Sous-collections .sub (V3) : items supplémentaires de Main.
+      for (const def of subCollectionsRef.current) {
+        const games = buildSubCollectionItems(data, def);
+        if (games.length > 0) items.push(subCollectionToEngineItem(def, games.length));
+      }
+      return { items, name: 'Main' };
+    }
     if (nav.level === 1 && nav.companyId) {
       const company = data.companies.find((c) => c.id === nav.companyId);
       return { items: buildCompanyItems(data, nav.companyId), name: company?.name ?? 'Systèmes' };
     }
+    if (nav.level === 2 && nav.subName) {
+      const def = subCollectionsRef.current.find((d) => d.name === nav.subName);
+      return { items: def ? buildSubCollectionItems(data, def) : [], name: nav.subName };
+    }
     if (nav.level === 2 && nav.systemId) {
+      if (nav.playlist.startsWith('file:')) {
+        const def = filePlaylistsRef.current.defs.find((d) => d.id === nav.playlist);
+        if (def && filePlaylistsRef.current.systemId === nav.systemId) {
+          return { items: buildFilePlaylistItems(data, nav.systemId, def), name: nav.systemName };
+        }
+      }
       const sort = menuSortFromConf(settingsRef.current);
       return { items: buildGameItems(data, nav.systemId, nav.playlist, sort), name: nav.systemName };
     }
@@ -210,9 +275,9 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
   const playlistDisplayName = useCallback((): string => {
     const nav = navRef.current;
     if (nav.level !== 2 || !nav.systemId) return 'all';
-    const def = buildPlaylistDefs(dataRef.current, nav.systemId).find((d) => d.id === nav.playlist);
+    const def = allPlaylistDefs().find((d) => d.id === nav.playlist);
     return def?.name ?? 'all';
-  }, []);
+  }, [allPlaylistDefs]);
 
   const syncHud = useCallback(() => {
     const rt = runtimeRef.current;
@@ -225,6 +290,7 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       playlist: playlistDisplayName(),
       level: nav.level,
     });
+    publishSecondScreenRef.current();
   }, [playlistDisplayName]);
 
   const applyCollection = useCallback(
@@ -246,9 +312,188 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
     if (nav.level === 1 && nav.companyId) {
       return data.companies.find((c) => c.id === nav.companyId)?.name ?? 'Main';
     }
+    if (nav.level === 2 && nav.subName) return nav.subName;
     if (nav.level === 2 && nav.systemId) return nav.systemName;
     return 'Main';
   }, []);
+
+  /**
+   * Publie l'état de navigation vers la fenêtre du second écran
+   * (événement Tauri `retrofe-second-screen`, fenêtre `marquee`) :
+   * la collection courante et l'item sélectionné, dont le layout
+   * `monitor="1"` du thème affiche les artwork (marquee…).
+   */
+  const publishSecondScreen = useCallback(() => {
+    if (!secondScreenOpenRef.current) return;
+    const rt = runtimeRef.current;
+    if (!rt) return;
+    const ev = (
+      window as unknown as {
+        __TAURI__?: {
+          event?: {
+            emitTo?: (target: string, event: string, payload: unknown) => Promise<void>;
+            emit?: (event: string, payload: unknown) => Promise<void>;
+          };
+        };
+      }
+    ).__TAURI__?.event;
+    if (!ev) return;
+    const payload = {
+      themeName,
+      collectionName: rt.collectionName,
+      collectionPathName: collectionPathName(),
+      playlistName: playlistDisplayName(),
+      collectionSize: rt.collection.length,
+      collectionIndex: rt.selectedIndex,
+      item: rt.currentItem(),
+    };
+    if (ev.emitTo) void ev.emitTo('marquee', 'retrofe-second-screen', payload).catch(() => undefined);
+    else if (ev.emit) void ev.emit('retrofe-second-screen', payload).catch(() => undefined);
+  }, [themeName, collectionPathName, playlistDisplayName]);
+  publishSecondScreenRef.current = publishSecondScreen;
+
+  /** Ouvre/ferme la fenêtre du second écran (touche F9). */
+  const toggleSecondScreen = useCallback(() => {
+    const api = window.api;
+    if (!api?.openSecondScreen || !api?.closeSecondScreen) return;
+    if (secondScreenOpenRef.current) {
+      secondScreenOpenRef.current = false;
+      void api.closeSecondScreen().catch(() => undefined);
+      statusRef.current = 'Second écran fermé';
+    } else {
+      secondScreenOpenRef.current = true;
+      void api
+        .openSecondScreen(themeName)
+        .then(async () => {
+          // Laisser la fenêtre charger, puis publier l'état courant
+          // (deux publications : le démarrage WebView2 à froid peut
+          // dépasser la première).
+          window.setTimeout(() => publishSecondScreenRef.current(), 900);
+          window.setTimeout(() => publishSecondScreenRef.current(), 2600);
+          // Fermeture manuelle de la fenêtre (croix, Alt+F4) : resync.
+          try {
+            const w = (window as unknown as {
+              __TAURI__?: {
+                window?: {
+                  WebviewWindow: { getByLabel(l: string): Promise<{ listen(e: string, cb: () => void): Promise<unknown> } | null> };
+                };
+              };
+            }).__TAURI__?.window;
+            const win = w ? await w.WebviewWindow.getByLabel('marquee') : null;
+            if (win) {
+              await win.listen('tauri://destroyed', () => {
+                secondScreenOpenRef.current = false;
+                statusRef.current = 'Second écran fermé';
+              });
+            }
+          } catch {
+            /* resync best-effort */
+          }
+        })
+        .catch(() => {
+          secondScreenOpenRef.current = false;
+        });
+      statusRef.current = 'Second écran ouvert (F9 pour fermer)';
+    }
+  }, [themeName]);
+
+  /**
+   * `layoutFromAnotherCollection` (V3) : résout le layout d'une
+   * collection quand elle déclare le prendre dans un autre thème —
+   * clé `collections.<nom>.layout` du settings.conf du thème actif,
+   * ou clé `layout` du settings.conf de la collection elle-même
+   * (arborescence des collections). Résultat mis en cache.
+   */
+  const resolveOtherLayout = useCallback(
+    async (
+      pathName: string,
+      fetchLayout: (base: string) => Promise<ThemeLayout | null>
+    ): Promise<{ base: string; layout: ThemeLayout } | null> => {
+      const cached = otherLayoutCacheRef.current.get(pathName);
+      if (cached !== undefined) return cached;
+      let result: { base: string; layout: ThemeLayout } | null = null;
+      let otherName = settingsRef.current[`collections.${pathName}.layout`];
+      if (!otherName) {
+        for (const cand of collectionFolderCandidates(pathName)) {
+          try {
+            const resp = await fetch(
+              `${dataBaseUrl()}collections/${cand.split('/').map(encodeURIComponent).join('/')}/settings.conf`
+            );
+            if (!resp.ok) continue;
+            const conf = parseSettingsConf(await resp.text());
+            if (conf.layout) {
+              otherName = conf.layout;
+              break;
+            }
+          } catch {
+            /* candidat suivant */
+          }
+        }
+      }
+      if (otherName && otherName !== themeName) {
+        const base = `${dataBaseUrl()}themes/${otherName.split('/').map(encodeURIComponent).join('/')}/`;
+        const other = await fetchLayout(base);
+        if (other) result = { base, layout: other };
+      }
+      otherLayoutCacheRef.current.set(pathName, result);
+      return result;
+    },
+    [dataBaseUrl, themeName]
+  );
+  resolveOtherLayoutRef.current = resolveOtherLayout;
+
+  /**
+   * Charge les playlists nommées libres d'un système (fichiers
+   * `collections/<système>/playlists/*.txt`, V3). Les fichiers
+   * `favorites.txt` / `lastplayed.txt` sont écartés : RetroMad gère
+   * ces deux playlists par ses propres données (favoris du store,
+   * historique), déjà exposées comme playlists générées.
+   */
+  const loadFilePlaylists = useCallback(
+    async (systemId: string, systemName: string) => {
+      const api = window.api;
+      if (!api?.listDataFiles) return;
+      if (filePlaylistsRef.current.systemId === systemId) return;
+      filePlaylistsRef.current = { systemId, defs: [] };
+      try {
+        // Les dossiers de playlists peuvent porter un nom d'alias du
+        // système (pack RetroFE) : on tente chaque candidat.
+        let files: string[] = [];
+        let folderName = systemName;
+        for (const cand of collectionFolderCandidates(systemName)) {
+          files = await api.listDataFiles(`collections/${cand}/playlists`);
+          if (files.length > 0) {
+            folderName = cand;
+            break;
+          }
+        }
+        const defs: FilePlaylistDef[] = [];
+        const seg = folderName.split('/').map(encodeURIComponent).join('/');
+        for (const file of files) {
+          if (!file.toLowerCase().endsWith('.txt')) continue;
+          const name = file.slice(0, -4);
+          const lower = name.toLowerCase();
+          if (lower === 'favorites' || lower === 'lastplayed') continue;
+          try {
+            const resp = await fetch(
+              `${dataBaseUrl()}collections/${seg}/playlists/${encodeURIComponent(file)}`
+            );
+            if (!resp.ok) continue;
+            defs.push({ id: `file:${name}`, name, lines: parseNameListFile(await resp.text()) });
+          } catch {
+            /* fichier illisible : ignoré */
+          }
+        }
+        if (filePlaylistsRef.current.systemId === systemId) {
+          filePlaylistsRef.current = { systemId, defs };
+          setFilePlaylistTick((t) => t + 1);
+        }
+      } catch {
+        /* aucune playlist fichier pour ce système */
+      }
+    },
+    [dataBaseUrl]
+  );
 
   /** Installe les polices du layout actif en @font-face (une fois par dossier de layout). */
   const installFonts = useCallback(
@@ -314,15 +559,30 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
     let desiredBase = themeBase;
     let layout: ThemeLayout | undefined = mainLayoutRef.current ?? undefined;
     if (pathName) {
-      const overrideBase = `${themeBase}collections/${pathName.split('/').map(encodeURIComponent).join('/')}/layout/`;
-      let override = layoutCacheRef.current.get(overrideBase);
-      if (!override) {
-        override = (await fetchLayout(overrideBase)) ?? undefined;
-        if (override) layoutCacheRef.current.set(overrideBase, override);
+      // 1) Surcharge interne au thème : dossier `collections/<nom>/
+      // layout/` du thème, en essayant les alias du nom (V3).
+      for (const cand of collectionFolderCandidates(pathName)) {
+        const overrideBase = `${themeBase}collections/${cand.split('/').map(encodeURIComponent).join('/')}/layout/`;
+        let override = layoutCacheRef.current.get(overrideBase);
+        if (!override) {
+          override = (await fetchLayout(overrideBase)) ?? undefined;
+          if (override) layoutCacheRef.current.set(overrideBase, override);
+        }
+        if (override) {
+          desiredBase = overrideBase;
+          layout = override;
+          break;
+        }
       }
-      if (override) {
-        desiredBase = overrideBase;
-        layout = override;
+      // 2) layoutFromAnotherCollection (V3, extension CoinOPS du
+      // format) : la collection déclare que son layout vit dans un
+      // autre thème — on charge celui-là pour cette collection.
+      if (desiredBase === themeBase) {
+        const other = await resolveOtherLayoutRef.current(pathName, fetchLayout);
+        if (other) {
+          desiredBase = other.base;
+          layout = other.layout;
+        }
       }
     }
     if (desiredBase === layoutBaseRef.current) return;
@@ -332,7 +592,7 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       const old = runtimeRef.current;
       layoutBaseRef.current = desiredBase;
       installFonts(layout);
-      const rt = new ThemeRuntime(layout, hostRef.current);
+      const rt = new ThemeRuntime(layout, hostRef.current, { monitor: 0 });
       rt.configureAttract(attractConfigFromConf(settingsRef.current));
       if (old) {
         rt.setCollection(old.collection, old.collectionName, { keepSelection: true });
@@ -354,6 +614,52 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       }
     }
   }, [themeBase, collectionPathName, installFonts]);
+
+  // V3 : découverte des sous-collections .sub dans l'arborescence
+  // `collections/` (dossiers contenant au moins un fichier .sub).
+  // Une fois connues, la collection Main est reconstruite pour les
+  // inclure comme items supplémentaires.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const api = window.api;
+      if (!api?.listDataDirs || !api?.listDataFiles) return;
+      try {
+        const folders = await api.listDataDirs('collections');
+        const defs: SubCollectionDef[] = [];
+        for (const folder of folders) {
+          if (folder === '_common') continue;
+          const files = await api.listDataFiles(`collections/${folder}`);
+          const subs = files.filter((f) => f.toLowerCase().endsWith('.sub'));
+          if (subs.length === 0) continue;
+          const fileDefs: SubCollectionDef['files'] = [];
+          for (const sub of subs) {
+            let lines: string[] = [];
+            try {
+              const resp = await fetch(
+                `${dataBaseUrl()}collections/${encodeURIComponent(folder)}/${encodeURIComponent(sub)}`
+              );
+              if (resp.ok) lines = parseNameListFile(await resp.text());
+            } catch {
+              /* fichier illisible : liste vide = collection entière */
+            }
+            fileDefs.push({ collectionName: sub.slice(0, -4), lines });
+          }
+          defs.push({ name: folder, files: fileDefs });
+        }
+        if (!cancelled) {
+          subCollectionsRef.current = defs;
+          setSubTick((t) => t + 1);
+          if (phaseRef.current === 'main') applyCollection(true);
+        }
+      } catch {
+        /* aucune sous-collection */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [dataBaseUrl, applyCollection]);
 
   // ------------------------------------------------------------ chargement
   useEffect(() => {
@@ -452,7 +758,7 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
           },
         };
         hostRef.current = host;
-        const rt = new ThemeRuntime(mainLayout, host);
+        const rt = new ThemeRuntime(mainLayout, host, { monitor: 0 });
         rt.configureAttract(attractConfigFromConf(conf));
         runtimeRef.current = rt;
         const { items, name } = currentItems();
@@ -472,7 +778,7 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
         }
         if (cancelled) return;
         if (splashLayout) {
-          const srt = new ThemeRuntime(splashLayout, host);
+          const srt = new ThemeRuntime(splashLayout, host, { monitor: 0 });
           splashRuntimeRef.current = srt;
           setPhase('splash');
           srt.enter();
@@ -549,6 +855,23 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
     const item = rt.currentItem();
     if (!item) return;
     const nav = navRef.current;
+    if (nav.level === 0 && item.id.startsWith('sub:')) {
+      // Sous-collection .sub (V3) : on entre directement dans ses jeux.
+      rt.dispatch('onMenuExit');
+      nav.selectionStack.push(rt.selectedIndex);
+      nav.level = 2;
+      nav.subName = item.name;
+      nav.playlist = 'all';
+      rt.setPlaylist('all');
+      applyCollection();
+      rt.dispatch('onMenuEnter');
+      rt.dispatch('onPlaylistEnter');
+      rt.confirmSelection();
+      statusRef.current = item.name;
+      syncHud();
+      void ensureCollectionLayout();
+      return;
+    }
     if (nav.level === 0) {
       const company = companyOfItem(dataRef.current, item);
       if (!company) return;
@@ -580,10 +903,11 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       statusRef.current = system.name;
       syncHud();
       void ensureCollectionLayout();
+      void loadFilePlaylists(system.id, system.name);
     } else {
       launchCurrentGame();
     }
-  }, [applyCollection, syncHud, ensureCollectionLayout, launchCurrentGame]);
+  }, [applyCollection, syncHud, ensureCollectionLayout, launchCurrentGame, loadFilePlaylists]);
 
   const ascend = useCallback(() => {
     const rt = runtimeRef.current;
@@ -594,7 +918,13 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       return;
     }
     rt.dispatch('onMenuExit');
-    if (nav.level === 2) {
+    if (nav.level === 2 && nav.subName) {
+      // Retour d'une sous-collection .sub : directement à Main.
+      nav.level = 0;
+      nav.subName = null;
+      nav.playlist = 'all';
+      rt.setPlaylist('all');
+    } else if (nav.level === 2) {
       nav.level = 1;
       nav.systemId = null;
       nav.playlist = 'all';
@@ -622,7 +952,7 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       const rt = runtimeRef.current;
       const nav = navRef.current;
       if (!rt || nav.level !== 2 || !nav.systemId) return;
-      let defs = buildPlaylistDefs(dataRef.current, nav.systemId);
+      let defs = allPlaylistDefs();
       const cycleNames = cyclePlaylistsFromConf(settingsRef.current);
       if (cycleNames) {
         // L'ordre de parcours est celui déclaré par cyclePlaylist.
@@ -647,7 +977,7 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       applyCollection();
       syncHud();
     },
-    [applyCollection, syncHud]
+    [applyCollection, syncHud, allPlaylistDefs]
   );
 
   /**
@@ -681,6 +1011,7 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       statusRef.current = system.name;
       syncHud();
       void ensureCollectionLayout();
+      void loadFilePlaylists(system.id, system.name);
     } else if (nav.level === 1 && nav.companyId) {
       const mains = buildMainItems(data).filter((i) => notSkipped(i.name));
       if (mains.length <= 1) return;
@@ -713,7 +1044,7 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       syncHud();
       void ensureCollectionLayout();
     }
-  }, [applyCollection, syncHud, ensureCollectionLayout]);
+  }, [applyCollection, syncHud, ensureCollectionLayout, loadFilePlaylists]);
 
   // Publication des actions pour les rappels de l'attract (hôte du runtime).
   ensureCollectionLayoutRef.current = ensureCollectionLayout;
@@ -812,6 +1143,10 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
           e.preventDefault();
           propsRef.current.onUnlockAdmin();
           break;
+        case 'F9':
+          e.preventDefault();
+          toggleSecondScreen();
+          break;
         case 'KeyF':
           toggleFavorite();
           break;
@@ -825,7 +1160,7 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [ascend, cyclePlaylist, descend, endSplash, handleMove, letterJump, toggleFavorite, primaryOrientation]);
+  }, [ascend, cyclePlaylist, descend, endSplash, handleMove, letterJump, toggleFavorite, toggleSecondScreen, primaryOrientation]);
 
   // ------------------------------------------------------------ manette
   const padRef = useRef<{ buttons: boolean[]; axisAt: number; axisDir: number }>({
@@ -910,6 +1245,11 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
     return () => {
       runtimeRef.current?.exit();
       playSound('unload');
+      // La fenêtre du second écran ne survit pas à la vue thème.
+      if (secondScreenOpenRef.current) {
+        secondScreenOpenRef.current = false;
+        void window.api?.closeSecondScreen?.().catch(() => undefined);
+      }
     };
   }, [playSound]);
 
@@ -951,16 +1291,21 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
         fileTextsRef.current = { ...fileTextsRef.current, [type]: '' };
         rt.refreshMedia();
       }
-      const seg = pathName.split('/').map(encodeURIComponent).join('/');
       const t = encodeURIComponent(type);
       const fb = encodeURIComponent(fileBase);
-      const candidates = [
-        `${dataBase}collections/${seg}/medium_artwork/${t}/${fb}.txt`,
-        `${themeBase}collections/${seg}/medium_artwork/${t}/${fb}.txt`,
-        `${themeBase}collections/_common/medium_artwork/${t}/${fb}.txt`,
-        `${dataBase}collections/${seg}/system_artwork/${t}.txt`,
-        `${themeBase}collections/${seg}/system_artwork/${t}.txt`,
-      ];
+      const candidates: string[] = [];
+      // Noms de dossiers candidats (alias V3) : le thème peut nommer
+      // la collection autrement que les données.
+      for (const cand of collectionFolderCandidates(pathName)) {
+        const seg = cand.split('/').map(encodeURIComponent).join('/');
+        candidates.push(
+          `${dataBase}collections/${seg}/medium_artwork/${t}/${fb}.txt`,
+          `${themeBase}collections/${seg}/medium_artwork/${t}/${fb}.txt`,
+          `${themeBase}collections/_common/medium_artwork/${t}/${fb}.txt`,
+          `${dataBase}collections/${seg}/system_artwork/${t}.txt`,
+          `${themeBase}collections/${seg}/system_artwork/${t}.txt`
+        );
+      }
       void (async () => {
         for (const url of candidates) {
           try {
@@ -1158,6 +1503,15 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
     if (node.kind === 'reloadableText' || node.kind === 'statusText') {
       return (
         <div key={node.key} style={textStyle}>
+          {node.media?.kind === 'text' ? node.media.text : ''}
+        </div>
+      );
+    }
+    if (node.kind === 'reloadableHiscores') {
+      // Table des scores : texte multi-lignes (une entrée par ligne),
+      // vide tant qu'aucune source de hiscores n'alimente RetroMad.
+      return (
+        <div key={node.key} style={{ ...textStyle, whiteSpace: 'pre-line', alignItems: 'flex-start' }}>
           {node.media?.kind === 'text' ? node.media.text : ''}
         </div>
       );
@@ -1403,7 +1757,7 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
             {hud.level === 2 ? ` · playlist : ${hud.playlist === 'all' ? 'tous les jeux' : hud.playlist}` : ''}
           </p>
           <p className="text-[11px] text-white/40 font-mono text-right">
-            ←/→ défiler · ↑/↓ lettre · PgUp/PgDn genre · Entrée valider · Échap retour · F favori · Tab playlist · F12 admin
+            ←/→ défiler · ↑/↓ lettre · PgUp/PgDn genre · Entrée valider · Échap retour · F favori · Tab playlist · F9 second écran · F12 admin
           </p>
         </div>
       )}

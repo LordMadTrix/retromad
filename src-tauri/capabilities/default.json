@@ -1,7 +1,7 @@
 {
   "identifier": "default",
   "description": "Permissions natives par défaut pour la fenêtre principale RetroMad",
-  "windows": ["main"],
+  "windows": ["main", "marquee"],
   "permissions": [
     "core:default",
     "core:event:default",

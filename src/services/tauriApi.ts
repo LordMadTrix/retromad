@@ -289,7 +289,42 @@ export function createTauriApi() {
     deleteRecording: (filename: string): Promise<boolean> =>
       invokeRust<boolean>('delete_recording', { filename }),
     openRecordingsFolder: (): Promise<boolean> => invokeRust<boolean>('open_recordings_folder'),
+
+    // Moteur de thèmes RetroFE — V3
+    exportMuseumArtwork: (): Promise<MuseumExportReport> =>
+      invokeRust<MuseumExportReport>('export_museum_artwork'),
+    listDataFiles: (dir: string): Promise<string[]> =>
+      invokeRust<string[]>('list_data_files', { dir, dirs: false }),
+    listDataDirs: (dir: string): Promise<string[]> =>
+      invokeRust<string[]>('list_data_files', { dir, dirs: true }),
+    openSecondScreen: (theme: string): Promise<boolean> =>
+      invokeRust<boolean>('open_second_screen', { theme }),
+    closeSecondScreen: (): Promise<boolean> => invokeRust<boolean>('close_second_screen'),
   };
+}
+
+/** Compteurs d'export Musée → RetroFE pour un type d'artwork (V3). */
+export interface MuseumExportTypeCount {
+  mediaType: string;
+  copied: number;
+  skipped: number;
+  missing: number;
+}
+
+/** Compteurs d'export Musée → RetroFE pour une collection (V3). */
+export interface MuseumExportCollectionCount {
+  collection: string;
+  copied: number;
+  types: MuseumExportTypeCount[];
+}
+
+/** Rapport de l'export des images du Musée vers l'arborescence RetroFE (V3). */
+export interface MuseumExportReport {
+  root: string;
+  totalCopied: number;
+  totalSkipped: number;
+  totalMissing: number;
+  collections: MuseumExportCollectionCount[];
 }
 
 export function setupTauriApi(): boolean {

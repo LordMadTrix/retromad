@@ -301,11 +301,22 @@ export class ThemeRuntime {
   private hasTimeReloadable = false;
   private timeRefreshAcc = 0;
 
-  constructor(layout: ThemeLayout, host: RuntimeHost) {
+  /**
+   * @param monitor Écran visé (attribut `monitor` du format) : avec un
+   * index explicite (0 = principal, 1 = second écran), seuls les
+   * éléments dont le `monitor` vaut cet index sont montés (un élément
+   * sans attribut appartient à l'écran 0) — c'est le routage
+   * multi-écrans de RetroFE (V3 : second écran). Sans option, aucun
+   * filtre : tous les éléments sont montés (comportement V1/V2 de
+   * l'écran principal, prouvé en réel).
+   */
+  constructor(layout: ThemeLayout, host: RuntimeHost, opts?: { monitor?: number }) {
     this.layout = layout;
     this.host = host;
+    const monitor = opts?.monitor ?? -1;
     let menuOrdinal = 0;
     for (const def of layout.elements) {
+      if (monitor >= 0 && parseNumber(def.props.monitor, 0) !== monitor) continue;
       if (def.kind === 'menu' && def.menu) {
         const slots: MenuItemState[] = def.menu.items.map((item) => {
           const merged = { ...def.menu!.itemDefaults, ...item.props };
@@ -978,6 +989,7 @@ export class ThemeRuntime {
         case 'reloadableText':
         case 'reloadableVideo':
         case 'reloadableAudio':
+        case 'reloadableHiscores':
         case 'reloadableScrollingText': {
           if (
             (el.def.kind === 'reloadableText' || el.def.kind === 'reloadableScrollingText') &&

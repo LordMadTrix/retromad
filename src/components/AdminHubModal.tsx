@@ -7,6 +7,7 @@ import {
   EmulatorProfile,
   BiosStatus,
 } from '../types';
+import type { MuseumExportReport } from '../services/tauriApi';
 import { markGameDeleted, markMultipleGamesDeleted } from '../services/romStorage';
 import {
   X,
@@ -164,6 +165,26 @@ export const AdminHubModal: React.FC<AdminHubModalProps> = ({
 
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
   const [formSettings, setFormSettings] = useState<AppSettings>({ ...settings });
+  // Export Musée → RetroFE (V3) : état du dernier export.
+  const [museumExporting, setMuseumExporting] = useState(false);
+  const [museumExport, setMuseumExport] = useState<MuseumExportReport | null>(null);
+  const [museumExportError, setMuseumExportError] = useState<string | null>(null);
+  const runMuseumExport = async () => {
+    const api = window.api;
+    if (!api?.exportMuseumArtwork) {
+      setMuseumExportError('API d’export indisponible dans cet environnement.');
+      return;
+    }
+    setMuseumExporting(true);
+    setMuseumExportError(null);
+    try {
+      setMuseumExport(await api.exportMuseumArtwork());
+    } catch (e) {
+      setMuseumExportError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setMuseumExporting(false);
+    }
+  };
   const [savedSettingsSuccess, setSavedSettingsSuccess] = useState(false);
 
   // Filtres et recherche pour l'onglet Jeux
@@ -2229,10 +2250,47 @@ export const AdminHubModal: React.FC<AdminHubModalProps> = ({
                         className="w-64 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-400"
                       />
                       <span className="text-[10px] text-slate-500 block">
-                        Dossier du thème : données de l'application, sous-dossier
-                        <code className="text-slate-300"> themes/&lt;nom&gt;/ </code>
-                        (fichiers layout.xml, splash.xml, images, video, sounds, fonts).
+                        Dossier du thème : dossier <code className="text-slate-300">public/themes/&lt;nom&gt;/</code> du
+                        projet RetroMad (fichiers layout.xml, splash.xml, images, video, sounds, fonts).
+                        Repli automatique : dossier de l'exécutable, puis données de l'application.
                       </span>
+                    </div>
+                    <div className="space-y-1.5 pt-1">
+                      <button
+                        type="button"
+                        disabled={museumExporting}
+                        onClick={() => void runMuseumExport()}
+                        className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-cyan-300 font-bold text-xs uppercase tracking-wider transition border border-slate-700"
+                      >
+                        {museumExporting ? 'Export en cours…' : 'Exporter les images du Musée vers l’arborescence RetroFE'}
+                      </button>
+                      <span className="text-[10px] text-slate-500 block">
+                        Copie (les originaux ne bougent pas) les médias scrapés des jeux vers
+                        <code className="text-slate-300"> public/collections/&lt;collection&gt;/medium_artwork/&lt;type&gt;/&lt;jeu&gt; </code>
+                        pour que les types d'artwork libres des thèmes les trouvent. Un ré-export ne recopie que ce qui a changé.
+                      </span>
+                      {museumExport && (
+                        <div className="text-[11px] text-slate-300 bg-slate-900/70 border border-slate-800 rounded-xl px-3 py-2 space-y-1">
+                          <div>
+                            <strong className="text-white">{museumExport.totalCopied}</strong> fichier(s) copié(s),{' '}
+                            <strong className="text-white">{museumExport.totalSkipped}</strong> déjà à jour,{' '}
+                            <strong className="text-white">{museumExport.totalMissing}</strong> sans source locale.
+                          </div>
+                          <div className="text-slate-500 break-all">Racine : {museumExport.root}</div>
+                          {museumExport.collections.map((c) => (
+                            <div key={c.collection} className="flex justify-between gap-3">
+                              <span>{c.collection}</span>
+                              <span className="text-slate-400">
+                                {c.copied} copié(s) · {c.types.reduce((n, t) => n + t.skipped, 0)} à jour ·{' '}
+                                {c.types.reduce((n, t) => n + t.missing, 0)} sans source
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {museumExportError && (
+                        <span className="text-[11px] text-red-400 block">Échec de l’export : {museumExportError}</span>
+                      )}
                     </div>
                   </div>
                 </div>

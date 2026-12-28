@@ -215,6 +215,23 @@ impl ScraperService {
             }
         }
 
+        // Marquee (V3) : cache centralisé ou dossier `marquee(s)` de la ROM.
+        let marquee_candidates = [
+            storage
+                .media_dir
+                .join("marquees")
+                .join(format!("{}.png", game.id)),
+            rom_dir.join("marquees").join(format!("{}.png", stem)),
+            rom_dir.join("marquee").join(format!("{}.png", stem)),
+            rom_dir.join(format!("{}-marquee.png", stem)),
+        ];
+        for cand in &marquee_candidates {
+            if cand.is_file() {
+                media.marquee = Some(resolve_rel(cand, "marquees"));
+                break;
+            }
+        }
+
         media
     }
 
@@ -746,6 +763,19 @@ impl ScraperService {
                         .join(format!("{}.png", game.id));
                     if self.download_file(&u, &dest, 25000).await {
                         media.fanart = Some(format!("media/fanarts/{}.png", game.id));
+                    }
+                }
+            }
+            // Marquee (V3) : type `marquee` de ScreenScraper (arcade
+            // surtout) — alimente le second écran des thèmes RetroFE.
+            if media.marquee.is_none() {
+                if let Some(u) = find_media_url(&["marquee"]) {
+                    let dest = storage
+                        .media_dir
+                        .join("marquees")
+                        .join(format!("{}.png", game.id));
+                    if self.download_file(&u, &dest, 25000).await {
+                        media.marquee = Some(format!("media/marquees/{}.png", game.id));
                     }
                 }
             }

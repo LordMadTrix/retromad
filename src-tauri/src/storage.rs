@@ -13,6 +13,11 @@ pub struct StorageService {
     data_dir: PathBuf,
     pub media_dir: PathBuf,
     pub project_root: PathBuf,
+    /// Dossier de l'exécutable réel (organisation portable, V3) :
+    /// repli de résolution pour `themes/` et `collections/` quand le
+    /// dossier `public/` du projet n'a pas le fichier (build installé
+    /// hors de l'arborescence des sources).
+    pub portable_dir: PathBuf,
     settings_file: PathBuf,
     games_file: PathBuf,
     systems_file: PathBuf,
@@ -37,12 +42,18 @@ impl StorageService {
             "videos",
             "manuals",
             "fanarts",
+            "marquees",
             "company-videos",
             "company-gallery",
             "recordings",
         ] {
             let _ = fs::create_dir_all(media_dir.join(sub));
         }
+
+        let portable_dir = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(|p| p.to_path_buf()))
+            .unwrap_or_else(|| data_dir.clone());
 
         Self {
             settings_file: data_dir.join("settings.json"),
@@ -53,6 +64,7 @@ impl StorageService {
             data_dir,
             media_dir,
             project_root,
+            portable_dir,
             io_lock: Mutex::new(()),
         }
     }

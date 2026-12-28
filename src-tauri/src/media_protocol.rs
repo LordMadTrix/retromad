@@ -70,7 +70,13 @@ fn mime_for_path(path: &Path) -> &'static str {
     }
 }
 
-fn resolve_media_file(storage: &StorageService, req_uri: &tauri::http::Uri) -> Option<PathBuf> {
+/// Résout un chemin du protocole vers un fichier, en indiquant la
+/// racine qui l'a servi (`public`, `portable`, `appdata`, `media`) —
+/// l'en-tête `x-retromad-root` des réponses la publie (diagnostic).
+fn resolve_media_file(
+    storage: &StorageService,
+    req_uri: &tauri::http::Uri,
+) -> Option<(PathBuf, &'static str)> {
     let host = req_uri.host().unwrap_or("");
     let path_part = req_uri.path().trim_start_matches('/');
 
@@ -86,29 +92,55 @@ fn resolve_media_file(storage: &StorageService, req_uri: &tauri::http::Uri) -> O
 
     let rel = sanitize_relative_path(&combined)?;
 
+    // 0. Arborescences du moteur de thèmes (V3, choix de l'utilisateur :
+    // organisation portable à la RetroFE) : pour `themes/` et
+    // `collections/`, priorité au dossier `public/` du projet (celui
+    // que l'utilisateur alimente à la main), puis au dossier de
+    // l'exécutable (build installé hors sources), puis seulement aux
+    // données de l'application (%APPDATA%) en repli historique.
+    let first_segment = rel
+        .components()
+        .next()
+        .and_then(|c| match c {
+            Component::Normal(s) => s.to_str().map(|v| v.to_string()),
+            _ => None,
+        })
+        .unwrap_or_default();
+    let first_lower = first_segment.to_lowercase();
+    if first_lower == "themes" || first_lower == "collections" {
+        let candidate_public = storage.project_root.join("public").join(&rel);
+        if candidate_public.is_file() {
+            return Some((candidate_public, "public"));
+        }
+        let candidate_portable = storage.portable_dir.join(&rel);
+        if candidate_portable.is_file() {
+            return Some((candidate_portable, "portable"));
+        }
+    }
+
     // 1. Chercher sous data_dir/<rel>
     let candidate_data = storage.get_data_dir().join(&rel);
     if candidate_data.is_file() {
-        return Some(candidate_data);
+        return Some((candidate_data, "appdata"));
     }
 
     // 2. Si le chemin commence par "media/", chercher sous storage.media_dir
     if let Ok(stripped) = rel.strip_prefix("media") {
         let candidate_media = storage.media_dir.join(stripped);
         if candidate_media.is_file() {
-            return Some(candidate_media);
+            return Some((candidate_media, "media"));
         }
     } else {
         let candidate_media = storage.media_dir.join(&rel);
         if candidate_media.is_file() {
-            return Some(candidate_media);
+            return Some((candidate_media, "media"));
         }
     }
 
     // 3. Repli sur public/<rel>
     let candidate_public = storage.project_root.join("public").join(&rel);
     if candidate_public.is_file() {
-        return Some(candidate_public);
+        return Some((candidate_public, "public"));
     }
 
     None
@@ -116,7 +148,7 @@ fn resolve_media_file(storage: &StorageService, req_uri: &tauri::http::Uri) -> O
 
 /// Gestionnaire HTTP du schéma `retromad-media` avec support complet des requêtes `Range` (streaming vidéo).
 pub fn handle_media_request(storage: &Arc<StorageService>, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
-    let Some(full_path) = resolve_media_file(storage, request.uri()) else {
+    let Some((full_path, root_tag)) = resolve_media_file(storage, request.uri()) else {
         return Response::builder()
             .status(StatusCode::NOT_FOUND)
             .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
@@ -163,7 +195,9 @@ pub fn handle_media_request(storage: &Arc<StorageService>, request: Request<Vec<
                             return Response::builder()
                                 .status(StatusCode::PARTIAL_CONTENT)
                                 .header(header::CONTENT_TYPE, content_type)
+                                .header("x-retromad-root", root_tag)
                                 .header(header::ACCEPT_RANGES, "bytes")
+                                .header("Access-Control-Expose-Headers", "x-retromad-root")
                                 .header(header::CONTENT_LENGTH, len.to_string())
                                 .header(
                                     header::CONTENT_RANGE,
@@ -190,7 +224,9 @@ pub fn handle_media_request(storage: &Arc<StorageService>, request: Request<Vec<
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, content_type)
+        .header("x-retromad-root", root_tag)
         .header(header::ACCEPT_RANGES, "bytes")
+        .header("Access-Control-Expose-Headers", "x-retromad-root")
         .header(header::CONTENT_LENGTH, buffer.len().to_string())
         .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
         .header(header::CACHE_CONTROL, "public, max-age=3600")
@@ -239,5 +275,67 @@ mod tests {
             .unwrap();
         let res_traversal = handle_media_request(&storage, req_traversal);
         assert_eq!(res_traversal.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[test]
+    fn test_themes_priorite_public_puis_portable_puis_appdata() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut service = StorageService::new(tmp.path().join("data"), tmp.path().join("project"));
+        service.portable_dir = tmp.path().join("portable");
+        let storage = Arc::new(service);
+
+        // Le même layout existe dans public/ et dans les données :
+        // public/ (choix de l'utilisateur) doit gagner.
+        let public_layout = storage
+            .project_root
+            .join("public")
+            .join("themes")
+            .join("T")
+            .join("layout.xml");
+        fs::create_dir_all(public_layout.parent().unwrap()).unwrap();
+        fs::write(&public_layout, b"PUBLIC").unwrap();
+        let data_layout = storage
+            .get_data_dir()
+            .join("themes")
+            .join("T")
+            .join("layout.xml");
+        fs::create_dir_all(data_layout.parent().unwrap()).unwrap();
+        fs::write(&data_layout, b"APPDATA").unwrap();
+
+        let req = Request::builder()
+            .uri("http://retromad-media.localhost/themes/T/layout.xml")
+            .body(Vec::new())
+            .unwrap();
+        let res = handle_media_request(&storage, req);
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(res.body().as_slice(), b"PUBLIC");
+        assert_eq!(res.headers().get("x-retromad-root").unwrap(), "public");
+
+        // Sans fichier dans public/, le dossier de l'exécutable sert.
+        fs::remove_file(&public_layout).unwrap();
+        let portable_layout = storage
+            .portable_dir
+            .join("themes")
+            .join("T")
+            .join("layout.xml");
+        fs::create_dir_all(portable_layout.parent().unwrap()).unwrap();
+        fs::write(&portable_layout, b"PORTABLE").unwrap();
+        let req2 = Request::builder()
+            .uri("http://retromad-media.localhost/themes/T/layout.xml")
+            .body(Vec::new())
+            .unwrap();
+        let res2 = handle_media_request(&storage, req2);
+        assert_eq!(res2.body().as_slice(), b"PORTABLE");
+        assert_eq!(res2.headers().get("x-retromad-root").unwrap(), "portable");
+
+        // Sans public/ ni portable, repli historique %APPDATA%.
+        fs::remove_file(&portable_layout).unwrap();
+        let req3 = Request::builder()
+            .uri("http://retromad-media.localhost/themes/T/layout.xml")
+            .body(Vec::new())
+            .unwrap();
+        let res3 = handle_media_request(&storage, req3);
+        assert_eq!(res3.body().as_slice(), b"APPDATA");
+        assert_eq!(res3.headers().get("x-retromad-root").unwrap(), "appdata");
     }
 }

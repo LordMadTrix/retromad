@@ -45,6 +45,7 @@ const ELEMENT_KINDS = new Set([
   'reloadableVideo',
   'reloadableAudio',
   'reloadableScrollingText',
+  'reloadableHiscores',
   'statusText',
   'container',
   'menu',

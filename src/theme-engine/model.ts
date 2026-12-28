@@ -16,6 +16,7 @@ export type ElementKind =
   | 'reloadableVideo'
   | 'reloadableAudio'
   | 'reloadableScrollingText'
+  | 'reloadableHiscores'
   | 'statusText'
   | 'container'
   | 'menu';
