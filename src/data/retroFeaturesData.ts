@@ -6,7 +6,6 @@ import {
   ChiptuneTrack,
   RetroManual,
   BezelConfig,
-  DailyChallenge,
 } from '../types';
 
 export const INITIAL_PLAYER_PROFILE: PlayerProfile = {
@@ -814,54 +813,3 @@ export const INITIAL_BEZELS: BezelConfig[] = [
   },
 ];
 
-export const INITIAL_DAILY_CHALLENGES: DailyChallenge[] = [
-  {
-    id: 'chal_01',
-    gameId: 'smw',
-    gameTitle: 'Super Mario World',
-    systemName: 'Super Nintendo',
-    challengeTitle: 'La Traversée Pacifiste de Yoshi',
-    objective: 'Terminer Yoshi\'s Island 1 sans écraser ni éliminer un seul Koopa ou Goomba.',
-    xpReward: 150,
-    difficulty: 'Moyen',
-    timeLimitMinutes: 5,
-    isCompleted: false,
-  },
-  {
-    id: 'chal_02',
-    gameId: 'sonic2',
-    gameTitle: 'Sonic The Hedgehog 2',
-    challengeTitle: 'Le Mur du Son à Emerald Hill',
-    systemName: 'Mega Drive',
-    objective: 'Terminer Emerald Hill Acte 1 en moins de 32 secondes chrono sans perdre d\'anneaux.',
-    xpReward: 250,
-    difficulty: 'Difficile',
-    timeLimitMinutes: 3,
-    isCompleted: false,
-  },
-  {
-    id: 'chal_03',
-    gameId: 'sf2',
-    gameTitle: 'Street Fighter II Turbo',
-    challengeTitle: 'Le Maître du Hadouken Parfait',
-    systemName: 'Super Nintendo',
-    objective: 'Battre le premier adversaire en mode Arcade avec un round sans subir aucun dégât (PERFECT).',
-    xpReward: 300,
-    difficulty: 'Expert',
-    timeLimitMinutes: 4,
-    isCompleted: false,
-  },
-  {
-    id: 'chal_04',
-    gameId: 'tetris',
-    gameTitle: 'Tetris',
-    challengeTitle: 'Le Défi des 3 Tétris Consécutifs',
-    systemName: 'Game Boy',
-    objective: 'Aligner 3 Tétris (4 lignes en un seul coup avec la barre I) d\'affilée dans la même partie.',
-    xpReward: 180,
-    difficulty: 'Moyen',
-    timeLimitMinutes: 10,
-    isCompleted: true,
-    completedAt: '2026-03-21T18:00:00Z',
-  },
-];

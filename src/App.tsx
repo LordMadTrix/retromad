@@ -15,7 +15,6 @@ import {
   RetroAchievement,
   GameCheat,
   SaveStateItem,
-  DailyChallenge,
   PlayerProfile,
   BezelConfig,
 } from './types';
@@ -26,7 +25,6 @@ import {
   INITIAL_SAVESTATES,
   INITIAL_MANUALS,
   INITIAL_BEZELS,
-  INITIAL_DAILY_CHALLENGES,
 } from './data/retroFeaturesData';
 import { useRetroJukebox } from './hooks/useRetroJukebox';
 import {
@@ -87,7 +85,6 @@ const loadRetroJukeboxModal = () => import('./components/retro/RetroJukeboxModal
 const loadArcadeTournamentModal = () => import('./components/retro/ArcadeTournamentModal').then((m) => ({ default: m.ArcadeTournamentModal }));
 const loadRetroManualsViewerModal = () => import('./components/retro/RetroManualsViewerModal').then((m) => ({ default: m.RetroManualsViewerModal }));
 const loadBezelStudioModal = () => import('./components/retro/BezelStudioModal').then((m) => ({ default: m.BezelStudioModal }));
-const loadRetroRouletteModal = () => import('./components/retro/RetroRouletteDailyChallengeModal').then((m) => ({ default: m.RetroRouletteDailyChallengeModal }));
 const loadRetroAnalyticsModal = () => import('./components/extended/RetroAnalyticsModal').then((m) => ({ default: m.RetroAnalyticsModal }));
 const loadGamepadTesterModal = () => import('./components/extended/GamepadTesterModal').then((m) => ({ default: m.GamepadTesterModal }));
 const loadMultiProfileModal = () => import('./components/extended/MultiProfileModal').then((m) => ({ default: m.MultiProfileModal }));
@@ -105,7 +102,6 @@ const loadProjectorKioskManagerModal = () => import('./components/retro/Projecto
 const loadRetroManualPdfGuideModal = () => import('./components/manual/RetroManualPdfGuideModal').then((m) => ({ default: m.RetroManualPdfGuideModal }));
 const loadRetroShaderProfilesModal = () => import('./components/retro/RetroShaderProfilesModal').then((m) => ({ default: m.RetroShaderProfilesModal }));
 const loadArcadeSpeedrunModal = () => import('./components/retro/ArcadeSpeedrunModal').then((m) => ({ default: m.ArcadeSpeedrunModal }));
-const loadVirtualCartridgeShelfModal = () => import('./components/retro/VirtualCartridgeShelfModal').then((m) => ({ default: m.VirtualCartridgeShelfModal }));
 const loadSaveStateSyncModal = () => import('./components/extended/SaveStateSyncModal').then((m) => ({ default: m.SaveStateSyncModal }));
 const loadArcadeHotkeysGuideModal = () => import('./components/ArcadeHotkeysGuideModal').then((m) => ({ default: m.ArcadeHotkeysGuideModal }));
 
@@ -131,7 +127,6 @@ const RetroJukeboxModal = React.lazy(loadRetroJukeboxModal);
 const ArcadeTournamentModal = React.lazy(loadArcadeTournamentModal);
 const RetroManualsViewerModal = React.lazy(loadRetroManualsViewerModal);
 const BezelStudioModal = React.lazy(loadBezelStudioModal);
-const RetroRouletteDailyChallengeModal = React.lazy(loadRetroRouletteModal);
 const RetroAnalyticsModal = React.lazy(loadRetroAnalyticsModal);
 const GamepadTesterModal = React.lazy(loadGamepadTesterModal);
 const MultiProfileModal = React.lazy(loadMultiProfileModal);
@@ -149,7 +144,6 @@ const ProjectorKioskManagerModal = React.lazy(loadProjectorKioskManagerModal);
 const RetroManualPdfGuideModal = React.lazy(loadRetroManualPdfGuideModal);
 const RetroShaderProfilesModal = React.lazy(loadRetroShaderProfilesModal);
 const ArcadeSpeedrunModal = React.lazy(loadArcadeSpeedrunModal);
-const VirtualCartridgeShelfModal = React.lazy(loadVirtualCartridgeShelfModal);
 const SaveStateSyncModal = React.lazy(loadSaveStateSyncModal);
 const ArcadeHotkeysGuideModal = React.lazy(loadArcadeHotkeysGuideModal);
 // Vues secondaires chargées à la demande (thunks définis plus haut, partagés
@@ -188,11 +182,9 @@ const PRELOAD_SECONDARY_MODULES = [
   loadRetroManualPdfGuideModal,
   loadRetroShaderProfilesModal,
   loadRetroJukeboxModal,
-  loadRetroRouletteModal,
   loadArcadeTournamentModal,
   loadRetroAchievementsModal,
   loadRetroManualsViewerModal,
-  loadVirtualCartridgeShelfModal,
   loadArcadeSpeedrunModal,
   loadRomScannerModal,
   loadScraperModal,
@@ -437,15 +429,6 @@ export const App: React.FC = () => {
     }
   });
 
-  const [dailyChallenges, setDailyChallenges] = useState<DailyChallenge[]>(() => {
-    try {
-      const stored = localStorage.getItem('retromad_daily_challenges');
-      return stored ? JSON.parse(stored) : INITIAL_DAILY_CHALLENGES;
-    } catch {
-      return INITIAL_DAILY_CHALLENGES;
-    }
-  });
-
   // Modales pour les 8 fonctionnalités
   const [isAchievementsModalOpen, setIsAchievementsModalOpen] = useState(false);
   const [isCheatsModalOpen, setIsCheatsModalOpen] = useState(false);
@@ -481,7 +464,6 @@ export const App: React.FC = () => {
   const [isTournamentModalOpen, setIsTournamentModalOpen] = useState(false);
   const [isManualsModalOpen, setIsManualsModalOpen] = useState(false);
   const [isBezelStudioModalOpen, setIsBezelStudioModalOpen] = useState(false);
-  const [isRouletteModalOpen, setIsRouletteModalOpen] = useState(false);
   const [activeManualGameId, setActiveManualGameId] = useState<string | undefined>(undefined);
 
   // Modales pour les 8 NOUVELLES fonctionnalités d'amélioration & Musique
@@ -504,7 +486,6 @@ export const App: React.FC = () => {
   const [isRomScannerOpen, setIsRomScannerOpen] = useState(false);
   const [isShaderProfilesModalOpen, setIsShaderProfilesModalOpen] = useState(false);
   const [isSpeedrunModalOpen, setIsSpeedrunModalOpen] = useState(false);
-  const [isCartridgeShelfModalOpen, setIsCartridgeShelfModalOpen] = useState(false);
   const [isSaveStateSyncModalOpen, setIsSaveStateSyncModalOpen] = useState(false);
   const [isHotkeysGuideOpen, setIsHotkeysGuideOpen] = useState(false);
 
@@ -684,12 +665,6 @@ export const App: React.FC = () => {
       localStorage.setItem('retromad_current_bezel', JSON.stringify(currentBezel));
     } catch {}
   }, [currentBezel]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('retromad_daily_challenges', JSON.stringify(dailyChallenges));
-    } catch {}
-  }, [dailyChallenges]);
 
   // Notifications éphémères
   const showNotification = useCallback((message: string, type: 'success' | 'error' | 'info' = 'info') => {
@@ -1459,14 +1434,6 @@ export const App: React.FC = () => {
     showNotification(`Configuration Bezel CRT "${config.name}" enregistrée !`, 'success');
   };
 
-  const handleCompleteDailyChallenge = (challengeId: string) => {
-    setDailyChallenges((prev) =>
-      prev.map((dc) => (dc.id === challengeId ? { ...dc, isCompleted: true } : dc))
-    );
-    playUnlock();
-    showNotification('🎯 Défi du Jour complété ! +XP ajouté à votre profil.', 'success');
-  };
-
   const handleRefreshBios = async () => {
     if (isKioskMode) return;
     playSelect();
@@ -1821,10 +1788,6 @@ export const App: React.FC = () => {
             playSelect();
             setIsJukeboxModalOpen(true);
           }}
-          onOpenRoulette={() => {
-            playDice();
-            setIsRouletteModalOpen(true);
-          }}
           onOpenAchievements={() => {
             playSelect();
             setIsAchievementsModalOpen(true);
@@ -1841,10 +1804,6 @@ export const App: React.FC = () => {
           onOpenSpeedrun={() => {
             playSelect();
             setIsSpeedrunModalOpen(true);
-          }}
-          onOpenCartridgeShelf={() => {
-            playSelect();
-            setIsCartridgeShelfModalOpen(true);
           }}
           onOpenThemeStudio={() => {
             playSelect();
@@ -2323,26 +2282,6 @@ export const App: React.FC = () => {
       {/* LES 8 NOUVELLES FONCTIONNALITÉS DU LABO RÉTRO */}
       {/* ======================================================== */}
 
-      {/* 1. Roulette Rétro & Défis du Jour */}
-      <RetroRouletteDailyChallengeModal
-        isOpen={isRouletteModalOpen}
-        onClose={() => setIsRouletteModalOpen(false)}
-        games={games}
-        systems={systems}
-        onLaunchGame={handleLaunchGame}
-        onSelectGame={(g: Game) => {
-          setSelectedGame(g);
-          setIsRouletteModalOpen(false);
-        }}
-        challenges={dailyChallenges}
-        onCompleteChallenge={handleCompleteDailyChallenge}
-        onPlaySound={(type) => {
-          if (type === 'coin') playCoin();
-          if (type === 'fanfare') playUnlock();
-          if (type === 'powerup') playSelect();
-        }}
-      />
-
       {/* 2. RetroAchievements & Trophées */}
       <RetroAchievementsModal
         isOpen={isAchievementsModalOpen}
@@ -2761,20 +2700,6 @@ export const App: React.FC = () => {
           if (type === 'pb') playUnlock();
           if (type === 'click') playMove();
           if (type === 'reset') playBack();
-        }}
-      />
-
-      {/* 3. ÉTAGÈRE 3D DE CARTOUCHES PHYSIQUES & INSPECTION */}
-      <VirtualCartridgeShelfModal
-        isOpen={isCartridgeShelfModalOpen}
-        onClose={() => setIsCartridgeShelfModalOpen(false)}
-        games={visibleGames}
-        systems={systems}
-        onLaunchGame={(g) => handleLaunchGame(g)}
-        onPlaySound={(type) => {
-          if (type === 'insert') playCoin();
-          if (type === 'click') playMove();
-          if (type === 'powerup') playUnlock();
         }}
       />
 

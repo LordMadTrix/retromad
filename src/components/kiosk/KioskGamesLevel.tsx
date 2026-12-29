@@ -17,7 +17,6 @@ import {
   FolderOpen,
   Dices,
   BookOpen,
-  Layers,
   Star,
   List,
   Users,
@@ -59,7 +58,6 @@ interface KioskGamesLevelProps {
   onBack: () => void;
   onOpenSystemMuseum: (sys: System) => void;
   onRandomPick: () => void;
-  onOpenCartridgeShelf?: () => void;
   onOpenUserManualPdf?: () => void;
   onOpenAchievements?: () => void;
   onImageError: (gameId: string) => void;
@@ -93,7 +91,6 @@ export const KioskGamesLevel: React.FC<KioskGamesLevelProps> = ({
   onBack,
   onOpenSystemMuseum,
   onRandomPick,
-  onOpenCartridgeShelf,
   onOpenUserManualPdf,
   onOpenAchievements,
   onImageError,
@@ -252,19 +249,6 @@ export const KioskGamesLevel: React.FC<KioskGamesLevelProps> = ({
                         <span>Musée {selectedSystem.shortName}</span>
                       </button>
 
-                      {onOpenCartridgeShelf && (
-                        <button
-                          onClick={() => {
-                            playSelect();
-                            onOpenCartridgeShelf();
-                          }}
-                          className="px-2 py-0.5 sm:py-1 rounded-xl bg-purple-950/80 hover:bg-purple-900 text-purple-300 border border-purple-500/40 text-[10px] sm:text-[11px] font-bold flex items-center space-x-1.5 transition shadow"
-                          title="Inspecter la boîte 3D et la cartouche physique (Touche C)"
-                        >
-                          <Layers className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-purple-400" />
-                          <span>Boîte 3D</span>
-                        </button>
-                      )}
                     </div>
 
                     <h1

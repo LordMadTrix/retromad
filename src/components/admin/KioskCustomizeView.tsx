@@ -17,12 +17,10 @@ const WIDGETS: { id: string; label: string; desc: string }[] = [
   { id: 'credits', label: '🪙 Crédits Arcade', desc: 'Compteur « CRÉDITS : 99 » (monnayeur sonore)' },
   { id: 'random', label: '🎲 Jeu au Hasard', desc: 'Bouton de tirage aléatoire (touche R)' },
   { id: 'music', label: '🎵 Jukebox Chiptune', desc: 'Musique 8/16-bit dans la borne' },
-  { id: 'roulette', label: '🎯 Roulette Rétro', desc: 'Défi du jour & roulette de jeux' },
   { id: 'achievements', label: '🏆 Succès', desc: 'RetroAchievements & trophées' },
   { id: 'tournament', label: '⚔️ Tournois', desc: 'Tournois arcade multijoueurs' },
   { id: 'manuals', label: '📖 Manuels', desc: 'Notices d’époque des jeux' },
   { id: 'shaders', label: '📺 Shaders', desc: 'Changement de profil CRT à chaud' },
-  { id: 'shelf', label: '🕹️ Étagère 3D', desc: 'Cartouches physiques en 3D' },
   { id: 'speedrun', label: '⏱️ Speedrun', desc: 'Chronomètre arcade' },
 ];
 

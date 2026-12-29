@@ -2,7 +2,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type {
-  DailyChallenge,
   GameCheat,
   RetroAchievement,
   SaveStateItem,
@@ -251,7 +250,6 @@ interface RetroMadState {
   cheats: GameCheat[];
   saveStates: SaveStateItem[];
   achievements: RetroAchievement[];
-  dailyChallenges: DailyChallenge[];
   kioskConfig: KioskConfig;
 
   // Actions systèmes
@@ -293,7 +291,6 @@ export const useStore = create<RetroMadState>()(
       cheats: [],
       saveStates: [],
       achievements: [],
-      dailyChallenges: [],
       kioskConfig: {
         mode: false,
         pin: '0000',
@@ -454,7 +451,6 @@ export const useSettings = () => useStore((state) => state.settings);
 export const useKioskConfig = () => useStore((state) => state.kioskConfig);
 export const usePlayerProfile = () => useStore((state) => state.playerProfile);
 export const useAchievements = () => useStore((state) => state.achievements);
-export const useDailyChallenges = () => useStore((state) => state.dailyChallenges);
 
 /** Hooks d'actions */
 export const useToggleFavorite = (gameId: string) =>

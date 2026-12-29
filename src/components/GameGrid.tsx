@@ -20,7 +20,6 @@ interface GameGridProps {
   onScanPrompt: () => void;
   selectedSystemId: string | null;
   onPlayDice?: () => void;
-  onOpenRoulette?: () => void;
   onAddGames?: (games: Game[]) => void;
   selectedGenre?: string;
   onSelectGenre?: (genre: string) => void;
@@ -37,7 +36,6 @@ export const GameGrid: React.FC<GameGridProps> = ({
   onScanPrompt,
   selectedSystemId,
   onPlayDice,
-  onOpenRoulette,
   onAddGames,
   selectedGenre: selectedGenreProp,
   onSelectGenre: onSelectGenreProp,
@@ -168,10 +166,6 @@ export const GameGrid: React.FC<GameGridProps> = ({
   }, [games, selectedSystemId, collection, selectedGenre, searchTerm, sortBy]);
 
   const handleRandomPick = () => {
-    if (onOpenRoulette) {
-      onOpenRoulette();
-      return;
-    }
     if (filteredGames.length === 0) return;
     onPlayDice?.();
     const randomIndex = Math.floor(Math.random() * filteredGames.length);

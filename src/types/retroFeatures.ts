@@ -139,16 +139,3 @@ export interface BezelConfig {
   cabinetName?: string;
 }
 
-export interface DailyChallenge {
-  id: string;
-  gameId: string;
-  gameTitle: string;
-  systemName: string;
-  challengeTitle: string;
-  objective: string;
-  xpReward: number;
-  difficulty: 'Facile' | 'Moyen' | 'Difficile' | 'Expert';
-  timeLimitMinutes?: number;
-  isCompleted: boolean;
-  completedAt?: string;
-}

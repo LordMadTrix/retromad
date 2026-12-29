@@ -65,7 +65,6 @@ interface KioskArcadeViewProps {
   onOpenUserManualPdf?: () => void;
   onOpenShaderProfiles?: () => void;
   onOpenSpeedrun?: () => void;
-  onOpenCartridgeShelf?: () => void;
   soundEnabled?: boolean;
   soundVolume?: number;
   crtEnabled?: boolean;
@@ -84,7 +83,6 @@ interface KioskArcadeViewProps {
   onReorderCompanies?: (orderedIds: string[]) => void;
   /** Widgets ludiques supplémentaires de la borne (on/off via kioskWidgets) */
   onOpenJukebox?: () => void;
-  onOpenRoulette?: () => void;
   onOpenAchievements?: () => void;
   onOpenTournament?: () => void;
   onOpenManuals?: () => void;
@@ -254,7 +252,6 @@ export const KioskArcadeView: React.FC<KioskArcadeViewProps> = ({
   onOpenUserManualPdf,
   onOpenShaderProfiles,
   onOpenSpeedrun,
-  onOpenCartridgeShelf,
   soundEnabled = true,
   soundVolume = 0.8,
   crtEnabled = false,
@@ -269,7 +266,6 @@ export const KioskArcadeView: React.FC<KioskArcadeViewProps> = ({
   featuredGameIds = [],
   onReorderCompanies,
   onOpenJukebox,
-  onOpenRoulette,
   onOpenAchievements,
   onOpenTournament,
   onOpenManuals,
@@ -945,17 +941,7 @@ export const KioskArcadeView: React.FC<KioskArcadeViewProps> = ({
           setExhibitionSystem(selectedSystem);
         }
       } else if (e.key.toLowerCase() === 'r') {
-        if (onOpenRoulette) {
-          playDice();
-          onOpenRoulette();
-        } else {
-          handleRandomPickInKiosk();
-        }
-      } else if (e.key.toLowerCase() === 'b' || e.key.toLowerCase() === 's') {
-        if (step === 'games' && onOpenCartridgeShelf) {
-          playSelect();
-          onOpenCartridgeShelf();
-        }
+        handleRandomPickInKiosk();
       } else if (e.key.toLowerCase() === 'c') {
         onToggleCrt?.();
       } else if (e.key.toLowerCase() === 'f') {
@@ -1179,17 +1165,6 @@ export const KioskArcadeView: React.FC<KioskArcadeViewProps> = ({
             </button>
           )}
 
-          {/* Roulette Rétro (widget désactivable) */}
-          {onOpenRoulette && isWidgetOn('roulette') && (
-            <button
-              onClick={onOpenRoulette}
-              className="p-1.5 rounded-xl border border-cyan-500/40 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-900/60 transition shadow-sm"
-              title="Roulette Rétro & Défi du Jour"
-            >
-              <Dices className="w-3.5 h-3.5" />
-            </button>
-          )}
-
           {/* Succès Rétro (widget désactivable) */}
           {onOpenAchievements && isWidgetOn('achievements') && (
             <button
@@ -1231,17 +1206,6 @@ export const KioskArcadeView: React.FC<KioskArcadeViewProps> = ({
               title="Changer de profil Shader (Trinitron, DMG, 15kHz...)"
             >
               <Sliders className="w-3.5 h-3.5" />
-            </button>
-          )}
-
-          {/* Étagère 3D Cartouches (widget désactivable) */}
-          {onOpenCartridgeShelf && isWidgetOn('shelf') && (
-            <button
-              onClick={onOpenCartridgeShelf}
-              className="p-1.5 rounded-xl border border-purple-500/40 bg-purple-950/40 text-purple-300 hover:bg-purple-900/60 transition shadow-sm"
-              title="Ouvrir l'étagère de cartouches physiques 3D"
-            >
-              <Layers className="w-3.5 h-3.5" />
             </button>
           )}
 
@@ -1330,21 +1294,6 @@ export const KioskArcadeView: React.FC<KioskArcadeViewProps> = ({
             </button>
           )}
 
-          {/* Roulette Défi / Soirée entre amis */}
-          {onOpenRoulette && (
-            <button
-              onClick={() => {
-                playDice();
-                onOpenRoulette();
-              }}
-              className="flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-600/30 to-pink-600/30 hover:from-purple-600/50 hover:to-pink-600/50 text-pink-300 hover:text-white border border-pink-500/50 text-xs font-bold transition shadow-[0_0_10px_rgba(236,72,153,0.2)] active:scale-95 cursor-pointer"
-              title="Lancer la Roulette Rétro & Défi Soirée (Touche R)"
-            >
-              <Dices className="w-3.5 h-3.5 text-pink-400 animate-bounce" />
-              <span className="hidden sm:inline">Roulette Défi</span>
-              <span className="hidden sm:inline px-1 py-0.2 rounded bg-pink-500/20 text-pink-300 text-[10px] font-mono">R</span>
-            </button>
-          )}
 
 
 
@@ -1853,7 +1802,6 @@ export const KioskArcadeView: React.FC<KioskArcadeViewProps> = ({
             onBack={handleBackToConsoles}
             onOpenSystemMuseum={setExhibitionSystem}
             onRandomPick={handleRandomPickInKiosk}
-            onOpenCartridgeShelf={onOpenCartridgeShelf}
             onOpenUserManualPdf={onOpenUserManualPdf}
             onOpenAchievements={onOpenAchievements}
             onImageError={handleImageError}
