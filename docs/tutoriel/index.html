@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RetroMad 1.0.0 — Tutoriel complet</title>
+<style>
+  :root{
+    --charbon:#14110d; --charbon2:#1d1913; --panneau:#221d15; --bord:#3a3122;
+    --braise:#ff7a1a; --braise2:#ffb35c; --texte:#f3e9d2; --doux:#c9b995; --cyan:#39c2d7;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--charbon);color:var(--texte);
+    font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;line-height:1.55;font-size:17px}
+  a{color:var(--braise2)}
+  .wrap{max-width:1060px;margin:0 auto;padding:0 20px 80px}
+  /* ---------- Page de titre ---------- */
+  .titre{min-height:92vh;display:flex;flex-direction:column;justify-content:center;align-items:center;
+    text-align:center;padding:60px 20px;background:
+    radial-gradient(ellipse 70% 45% at 50% 88%, rgba(255,122,26,.22), transparent 70%),
+    linear-gradient(180deg,#0d0b08, var(--charbon))}
+  .titre .rune{font-size:64px;color:var(--braise);line-height:1}
+  .titre h1{font-family:Georgia,"Times New Roman",serif;font-size:64px;letter-spacing:.14em;margin:18px 0 4px;color:var(--texte)}
+  .titre .ver{color:var(--braise2);font-size:22px;letter-spacing:.3em;text-transform:uppercase}
+  .titre .soustitre{font-family:Georgia,serif;font-size:30px;margin:34px 0 6px;color:var(--texte)}
+  .titre p{color:var(--doux);max-width:640px}
+  .titre .forge{margin-top:38px;color:var(--braise);letter-spacing:.35em;font-size:13px;text-transform:uppercase}
+  /* ---------- Sommaire ---------- */
+  nav.sommaire{background:var(--charbon2);border:1px solid var(--bord);border-radius:14px;padding:26px 30px;margin:36px 0}
+  nav.sommaire h2{margin:0 0 14px;font-family:Georgia,serif;letter-spacing:.08em}
+  nav.sommaire ol{margin:0;padding-left:22px}
+  nav.sommaire li{margin:5px 0}
+  nav.sommaire a{text-decoration:none}
+  nav.sommaire a:hover{text-decoration:underline}
+  nav.sommaire .partie{list-style:none;margin:16px 0 8px -22px;font-weight:700;color:var(--braise2);
+    text-transform:uppercase;letter-spacing:.12em;font-size:14px}
+  /* ---------- Chapitres ---------- */
+  h2.chap{font-family:Georgia,serif;font-size:32px;margin:64px 0 6px;padding-top:26px;border-top:2px solid var(--bord)}
+  h2.chap .num{color:var(--braise)}
+  h3{font-size:21px;margin:30px 0 6px;color:var(--braise2)}
+  p{margin:8px 0}
+  .etape{background:var(--charbon2);border:1px solid var(--bord);border-radius:12px;padding:16px 20px;margin:16px 0}
+  .etape b.pas{color:var(--braise)}
+  figure{margin:16px 0;background:#0d0b08;border:1px solid var(--bord);border-radius:12px;padding:10px}
+  figure img{width:100%;height:auto;display:block;border-radius:8px}
+  figcaption{color:var(--doux);font-size:14.5px;padding:9px 6px 3px}
+  figcaption b{color:var(--texte)}
+  .note{border-left:4px solid var(--braise);background:rgba(255,122,26,.08);padding:12px 16px;margin:18px 0;border-radius:0 10px 10px 0}
+  .alerte{border-left:4px solid #e5484d;background:rgba(229,72,77,.09);padding:12px 16px;margin:18px 0;border-radius:0 10px 10px 0}
+  .ok{border-left:4px solid var(--cyan);background:rgba(57,194,215,.08);padding:12px 16px;margin:18px 0;border-radius:0 10px 10px 0}
+  table{border-collapse:collapse;width:100%;margin:14px 0}
+  th,td{border:1px solid var(--bord);padding:8px 12px;text-align:left}
+  th{background:var(--panneau);color:var(--braise2)}
+  kbd{background:var(--panneau);border:1px solid var(--bord);border-bottom-width:3px;border-radius:6px;
+    padding:1px 8px;font-family:Consolas,monospace;font-size:15px;white-space:nowrap}
+  .galerie{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .galerie figure{margin:0}
+  @media (max-width:760px){.galerie{grid-template-columns:1fr}.titre h1{font-size:44px}}
+  footer{color:var(--doux);text-align:center;margin-top:70px;font-size:14px}
+  @media print{
+    body{background:#fff;color:#111;font-size:12pt}
+    .titre{min-height:auto;background:#fff}
+    .titre h1,.titre .soustitre{color:#111}
+    h2.chap,h3{color:#111}
+    .etape,figure,nav.sommaire{background:#fff;border-color:#bbb}
+    figcaption{color:#333}
+    figure{break-inside:avoid}
+    a{color:#111;text-decoration:none}
+  }
+</style>
+</head>
+<body>
+
+<header class="titre">
+  <div class="rune">⚒</div>
+  <h1>RETROMAD</h1>
+  <div class="ver">Version 1.0.0</div>
+  <div class="soustitre">Tutoriel complet</div>
+  <p>Installer RetroMad, remplir ta bibliothèque, brancher les émulateurs, jouer en vue standard,
+     transformer l'écran en borne d'arcade avec les thèmes RetroFE — puis créer tes propres thèmes
+     avec <b>Brandir — Éditeur de thèmes</b> (version 0.3.0).</p>
+  <p>Toutes les images de ce guide sont de vraies captures des deux applications, prises sur une
+     bibliothèque réelle (201 jeux, 119 consoles, 19 firmes).</p>
+  <div class="forge">Forgé par Brandir — La forge des jeux rétro</div>
+</header>
+
+<div class="wrap">
+
+<nav class="sommaire" id="sommaire">
+  <h2>Sommaire</h2>
+  <ol>
+    <li class="partie">Partie I — RetroMad 1.0.0</li>
+    <li><a href="#ch1">Installation et premier démarrage</a></li>
+    <li><a href="#ch2">Ta bibliothèque : ajouter des jeux, dossiers ROMs/BIOS, scan</a></li>
+    <li><a href="#ch3">Scraping des jaquettes</a></li>
+    <li><a href="#ch4">Les émulateurs</a></li>
+    <li><a href="#ch5">Jouer : vues, recherche, favoris, hasard</a></li>
+    <li><a href="#ch6">La borne : thème, panneau, fonctions, entrer/sortir, code PIN</a></li>
+    <li><a href="#ch7">Gestion &amp; Musée</a></li>
+    <li><a href="#ch8">Administration et réglages</a></li>
+    <li><a href="#ch9">Raccourcis clavier et manette</a></li>
+    <li><a href="#ch10">Dépannage</a></li>
+    <li class="partie">Partie II — Brandir, Éditeur de thèmes 0.3.0</li>
+    <li><a href="#e1">Prise en main : ouvrir ou créer un thème</a></li>
+    <li><a href="#e2">Le layout : éléments, couches et propriétés</a></li>
+    <li><a href="#e3">Les animations</a></li>
+    <li><a href="#e4">Les menus</a></li>
+    <li><a href="#e5">Les réglages du thème (settings.conf)</a></li>
+    <li><a href="#e6">Les sons</a></li>
+    <li><a href="#e7">Enregistrer et la sauvegarde .bak</a></li>
+    <li><a href="#e8">Aperçu réel et export vers RetroMad</a></li>
+  </ol>
+</nav>
+
+<!-- ==================== CHAPITRE 1 ==================== -->
+<h2 class="chap" id="ch1"><span class="num">1.</span> Installation et premier démarrage</h2>
+
+<div class="etape"><b class="pas">Étape 1 —</b> Double-clique sur <b>RetroMad-1.0.0-setup.exe</b>.
+  L'assistant s'ouvre sur l'écran de bienvenue, aux couleurs de la Forge. Clique <b>Suivant</b>.</div>
+<figure><img src="images/i01-install-bienvenue.png" alt="Installeur RetroMad, écran de bienvenue">
+  <figcaption><b>Bienvenue dans le programme d'installation de RetroMad.</b> Le bandeau de gauche affiche la bindrune (le symbole de la Forge), « RETROMAD VERSION 1.0.0 » et « Forgé par Brandir ».</figcaption></figure>
+
+<div class="etape"><b class="pas">Étape 2 —</b> Choisis le <b>dossier d'installation</b>. Celui proposé par défaut
+  (<i>AppData\Local\RetroMad</i> dans ton dossier utilisateur) convient très bien. L'espace requis est de 34,3 Mo. Clique <b>Suivant</b>.</div>
+<figure><img src="images/i02-install-page2.png" alt="Installeur, choix du dossier d'installation">
+  <figcaption><b>Choisissez le dossier d'installation.</b> Tu peux changer le dossier avec le bouton Parcourir, puis cliquer Suivant.</figcaption></figure>
+
+<div class="etape"><b class="pas">Étape 3 —</b> Choisis le <b>dossier du menu Démarrer</b> (par défaut « RetroMad »).
+  Si tu ne veux aucun raccourci, coche « Ne pas créer de raccourcis ». Clique <b>Installer</b>.</div>
+<figure><img src="images/i03-install-page3.png" alt="Installeur, dossier du menu Démarrer">
+  <figcaption><b>Choisissez un dossier dans le menu Démarrer.</b> C'est le dernier écran avant la copie des fichiers.</figcaption></figure>
+
+<div class="etape"><b class="pas">Étape 4 —</b> L'installation se termine en quelques secondes.
+  Le programme d'installation crée <b>toute l'arborescence</b> dont RetroMad a besoin : les dossiers des ROMs, des BIOS,
+  des thèmes et des données, vides et prêts à recevoir tes jeux. Clique <b>Terminer</b>.</div>
+<figure><img src="images/i05-install-fin.png" alt="Installeur, installation terminée">
+  <figcaption><b>Installation terminée.</b> « L'installation s'est terminée avec succès. »</figcaption></figure>
+
+<h3>Le premier démarrage</h3>
+<div class="etape"><b class="pas">Étape 5 —</b> Lance RetroMad. Sur une installation neuve, l'application s'ouvre
+  <b>directement sur la borne</b> : c'est le thème « Brandir » qui t'accueille. La bibliothèque est encore vide,
+  tu ne vois que les firmes de base et leurs compteurs.</div>
+<figure><img src="images/t01-premier-demarrage.png" alt="Premier démarrage de RetroMad sur une installation vierge">
+  <figcaption><b>Premier démarrage.</b> La borne s'affiche tout de suite, avec le thème Brandir. Normal que ce soit presque vide : aucun jeu n'a encore été ajouté.</figcaption></figure>
+
+<div class="etape"><b class="pas">Étape 6 —</b> Pour sortir de la borne la première fois, appuie sur <kbd>Échap</kbd>
+  (ou ouvre le panneau de la borne, chapitre 6). RetroMad te demande alors de <b>créer ton code PIN à 4 chiffres</b> :
+  il n'existe <b>aucun code par défaut</b>. Compose ton code sur le pavé numérique à l'écran, ou à la manette
+  (croix directionnelle + bouton A pour saisir, B pour revenir). Ce code protégera l'Administration et la sortie de la borne.</div>
+<figure><img src="images/t03-creation-pin.png" alt="Création du code PIN au premier usage">
+  <figcaption><b>Créer votre code PIN.</b> « Aucun code PIN n'est défini : choisissez un code à 4 chiffres pour protéger la borne. » Retiens-le bien : c'est toi qui le choisis, personne d'autre ne le connaît.</figcaption></figure>
+
+<div class="note"><b>À retenir :</b> tant qu'aucun code PIN n'est créé, RetroMad te propose de le créer.
+  Une fois créé, le même code sert à sortir de la borne et à ouvrir l'Administration (touche <kbd>F12</kbd>).</div>
+
+<!-- ==================== CHAPITRE 2 ==================== -->
+<h2 class="chap" id="ch2"><span class="num">2.</span> Ta bibliothèque : ajouter des jeux, dossiers ROMs/BIOS, scan</h2>
+
+<p>Toutes tes données vivent dans le dossier <b>public</b> de RetroMad : les ROMs dans <i>roms</i> (un sous-dossier par console),
+les BIOS dans <i>bios</i>, les jaquettes et les réglages dans <i>donnees</i>, les thèmes dans <i>themes</i>.
+Rien n'est caché ailleurs : si tu déplaces le dossier, tout suit.</p>
+
+<h3>Régler les dossiers</h3>
+<div class="etape"><b class="pas">Étape 1 —</b> Ouvre l'<b>Administration</b> (<kbd>F12</kbd> ou le bouton Administration, code PIN demandé),
+  puis la section <b>Dossiers</b>. Tu y règles le <b>répertoire racine des ROMs</b> (il contient les sous-dossiers par console)
+  et le <b>répertoire des BIOS requis</b>. Le bouton <b>« Basculer vers /public (Centralisé) »</b> ramène tout dans le dossier
+  public de l'installation. Termine par <b>ENREGISTRER LES RÉPERTOIRES</b>.</div>
+<figure><img src="images/a12-dossiers.png" alt="Administration, section Dossiers">
+  <figcaption><b>Administration → Dossiers.</b> Chaque chemin se change avec le bouton Parcourir. Sur cette capture, les ROMs et les BIOS pointent vers le dossier du projet RetroMad — c'est un réglage, pas une obligation.</figcaption></figure>
+
+<h3>Ajouter des jeux et scanner</h3>
+<div class="etape"><b class="pas">Étape 2 —</b> Copie tes fichiers de jeux dans le sous-dossier de leur console
+  (par exemple <i>roms</i> puis le dossier de la NES), ou clique <b>Ajouter ROMs</b> dans la vue standard.</div>
+<div class="etape"><b class="pas">Étape 3 —</b> Dans l'Administration, section <b>Catalogue Jeux</b>, clique <b>Scanner ROMs</b> :
+  RetroMad parcourt les dossiers et ajoute les nouveaux jeux au catalogue. Le même écran sert à entretenir la collection :
+  bouton <b>NOUVEAU JEU</b> pour un ajout manuel, et sur chaque ligne : jouer, dupliquer, scraper (le globe), éditer, supprimer.
+  L'en-tête te dit ce qui reste à améliorer — ici « 41 point(s) à améliorer », avec les compteurs de jaquettes manquantes,
+  de BIOS manquants et de doublons.</div>
+<figure><img src="images/a03-catalogue.png" alt="Administration, Catalogue Jeux">
+  <figcaption><b>Administration → Catalogue Jeux.</b> 201 jeux, 8 systèmes avec des jeux. Les boutons « Tout scraper », « Revérifier les BIOS » et « Scanner ROMs » sont en haut ; chaque jeu a ses actions à droite de sa ligne.</figcaption></figure>
+
+<div class="etape"><b class="pas">Étape 4 —</b> Reviens à la <b>vue standard</b> : le carrousel des consoles affiche
+  les compteurs à jour (ici : Toutes 201, NES 193, SNES 1, N64 1, GB 1…). Ta bibliothèque est en place.</div>
+<figure><img src="images/s01-standard.png" alt="Vue standard de RetroMad avec le carrousel des consoles">
+  <figcaption><b>La vue standard.</b> En haut : la recherche, le tri et les filtres. Au milieu : les consoles et leurs jaquettes. À gauche : la barre latérale (Kiosque Arcade, Administration…) et la version, « RetroMad 1.0.0 ».</figcaption></figure>
+
+<!-- ==================== CHAPITRE 3 ==================== -->
+<h2 class="chap" id="ch3"><span class="num">3.</span> Scraping des jaquettes</h2>
+
+<p>Le <b>scraping</b>, c'est la récupération automatique des jaquettes, des descriptions et des infos de chaque jeu
+(année, développeur, nombre de joueurs…) depuis des bases de données en ligne. Sans scraping, tes jeux s'affichent
+avec des plaques génériques ; avec, la bibliothèque prend vie.</p>
+
+<div class="etape"><b class="pas">Étape 1 —</b> Ouvre l'Administration, section <b>Scraper</b>. La source est
+  <b>« Hybride (ScreenScraper + Libretro Thumbnails) »</b> : RetroMad combine les deux bases. Un compte ScreenScraper
+  (gratuit) accélère les recherches : renseigne-le dans les champs Compte / Mot de passe puis
+  <b>ENREGISTRER LES IDENTIFIANTS SCRAPER</b>. Sans compte, le scraping marche aussi, plus lentement.</div>
+<figure><img src="images/a10-scraper.png" alt="Administration, section Scraper">
+  <figcaption><b>Administration → Scraper.</b> Le gros bouton « Scraper Tout le Catalogue » lance la récupération pour tous les jeux d'un coup.</figcaption></figure>
+
+<div class="etape"><b class="pas">Étape 2 —</b> Clique <b>Scraper Tout le Catalogue</b> (ou « Tout scraper » dans le Catalogue).
+  RetroMad interroge les bases jeu par jeu. Sur la bibliothèque de ce guide : 128 jeux sur 201 ont leur jaquette (64 %).</div>
+
+<div class="etape"><b class="pas">Étape 3 —</b> Quand un jeu est mal reconnu, ouvre ses <b>correspondances suggérées</b>
+  (depuis sa fiche ou le Catalogue) : RetroMad propose des candidats classés par ressemblance, avec le pourcentage,
+  la région et la source. Clique <b>Choisir ce jeu</b> sur le bon candidat pour appliquer sa jaquette et ses infos.</div>
+<figure><img src="images/s09-scraping-correspondances.png" alt="Correspondances suggérées pour un jeu">
+  <figcaption><b>Correspondances suggérées.</b> Pour « Boy and His Blob », le bon candidat est à 91 % de correspondance (Libretro DB, USA). L'astuce affichée par l'application : si le nom exact de ta ROM ne donne rien, tape les premiers mots du titre officiel.</figcaption></figure>
+
+<div class="note"><b>Bon à savoir :</b> les médias récupérés (jaquettes 2D et 3D, logos, captures, vidéos, notices)
+  sont rangés dans le dossier public, et chaque jeu les montre ensuite dans sa fiche (chapitre 5).</div>
+
+<!-- ==================== CHAPITRE 4 ==================== -->
+<h2 class="chap" id="ch4"><span class="num">4.</span> Les émulateurs</h2>
+
+<p>Un <b>émulateur</b> est le programme qui fait tourner le jeu d'une console sur ton PC. RetroMad ne contient pas
+les jeux, il <b>pilote</b> les émulateurs : un <b>profil de lancement</b> par programme, et des <b>cœurs Libretro</b>
+pour RetroArch (un cœur = le moteur d'une console dans RetroArch).</p>
+
+<h3>Les profils de lancement</h3>
+<div class="etape"><b class="pas">Étape 1 —</b> Administration, section <b>Émulateurs</b> : tu vois les profils connus
+  (RetroArch, DuckStation, PCSX2, mGBA, Snes9x, Flycast, Dolphin…). Clique <b>Auto-Détecter</b> pour que RetroMad
+  retrouve ceux qui sont déjà installés sur le PC, ou <b>AJOUTER UN PROFIL</b> pour en déclarer un autre.</div>
+<figure><img src="images/a07-emulateurs.png" alt="Administration, Émulateurs et profils de lancement">
+  <figcaption><b>Profils de Lancement &amp; Émulateurs.</b> Chaque carte montre le programme et son chemin. Ici, RetroArch (Natif) pointe vers un dossier qui n'existe plus sur cette machine : c'est exactement le genre de cas que traite le chapitre Dépannage.</figcaption></figure>
+<figure><img src="images/a07b-emulateurs-bas.png" alt="Bas de la liste des profils d'émulateurs">
+  <figcaption><b>Bas de la liste des profils.</b> Les programmes présents sur le PC sont marqués « Détecté ✓ » (ici xemu et Xenia).</figcaption></figure>
+
+<h3>Installer les cœurs depuis RetroMad</h3>
+<div class="etape"><b class="pas">Étape 2 —</b> Section <b>Cœurs Libretro</b> : c'est la page d'installation interne.
+  <b>INSTALLER TOUT EN 1 CLIC</b> récupère RetroArch et les cœurs, ou télécharge chaque cœur un par un avec son bouton
+  <b>Télécharger</b>. Le bouton <b>Créer les Dossiers ROMs</b> prépare l'arborescence des consoles. Le compteur en haut
+  te dit où tu en es (ici « Installés : 4 / 120 »).</div>
+<figure><img src="images/a09-coeurs.png" alt="Administration, Cœurs Libretro et extensions">
+  <figcaption><b>Gestionnaire des Cœurs Libretro &amp; Extensions.</b> Chaque carte est un moteur de console : nom, système, bouton de téléchargement. « Non installé » sous RetroArch explique pourquoi les jeux ne démarrent pas en natif sur cette machine (chapitre 10).</figcaption></figure>
+
+<h3>Les BIOS</h3>
+<div class="etape"><b class="pas">Étape 3 —</b> Certaines consoles (PlayStation, Saturn, Dreamcast…) exigent un <b>BIOS</b> :
+  le petit fichier système d'origine de la console, à placer dans le dossier des BIOS. La section <b>BIOS &amp; Firmwares</b>
+  liste ce qui est requis, présent ou manquant, avec l'empreinte MD5 attendue. Le bouton <b>Vérifier l'Intégrité MD5</b>
+  contrôle que tes fichiers sont les bons.</div>
+<figure><img src="images/a08-bios.png" alt="Administration, BIOS et Firmwares">
+  <figcaption><b>Gestionnaire &amp; Intégrité des BIOS.</b> Ici : 13 BIOS requis, 5 présents et prêts, 8 manquants. Les consoles sans BIOS obligatoire (NES, SNES, Game Boy…) n'ont besoin de rien.</figcaption></figure>
+
+<!-- ==================== CHAPITRE 5 ==================== -->
+<h2 class="chap" id="ch5"><span class="num">5.</span> Jouer : vues, recherche, favoris, hasard</h2>
+
+<h3>La vue standard</h3>
+<p>La vue standard (capture au chapitre 2) est ton écran de tous les jours : un carrousel de consoles,
+les jaquettes des jeux, et au-dessus des <b>filtres rapides</b> — Tous, Favoris, Récents, Top Joués, Pépites,
+Multijoueur, En Français, Avec Vidéo — plus un filtre par genre et un tri (A→Z…). Deux boutons comptent :
+<b>Ajouter ROMs</b> (chapitre 2) et <b>Surprise</b>, qui tire un jeu au hasard dans toute la bibliothèque.</p>
+
+<div class="etape"><b class="pas">Astuce place —</b> La barre latérale se replie avec <kbd>Ctrl</kbd>+<kbd>B</kbd> :
+  elle passe de 240 px à une simple colonne d'icônes de 44 px. Même raccourci pour la rouvrir.</div>
+<figure><img src="images/s02-standard-basculée.png" alt="Vue standard avec la barre latérale repliée">
+  <figcaption><b>Barre latérale repliée (44 px).</b> Les jeux prennent presque toute la largeur. Le réglage est mémorisé d'une session à l'autre.</figcaption></figure>
+
+<h3>Rechercher un jeu</h3>
+<div class="etape"><b class="pas">Étape 1 —</b> Clique <b>Recherche</b> dans la barre latérale (ou <kbd>Ctrl</kbd>+<kbd>K</kbd>).
+  Tape un bout du titre, une console ou un développeur : les résultats tombent au fur et à mesure.
+  <kbd>↑</kbd><kbd>↓</kbd> pour naviguer, <kbd>Entrée</kbd> pour lancer, <kbd>Échap</kbd> pour fermer.</div>
+<figure><img src="images/s04-recherche.png" alt="Recherche globale dans RetroMad">
+  <figcaption><b>La recherche globale.</b> Elle ouvre sur les jeux récents et indexe toute la bibliothèque (« 201 jeux indexés » en bas à droite).</figcaption></figure>
+
+<h3>La fiche d'un jeu</h3>
+<div class="etape"><b class="pas">Étape 2 —</b> Survole une jaquette : des boutons apparaissent. <b>« Voir la fiche détaillée »</b>
+  ouvre la fiche du jeu : jaquette, développeur, année de sortie, nombre de joueurs, note, histoire du jeu,
+  nom du fichier et ses empreintes (CRC32/MD5), le choix du lanceur, et le bouton <b>LANCER LE JEU</b>.
+  En bas, les onglets média montrent ce que le scraping a ramené : jaquette 2D, 3D, capture de jeu, écran-titre, vidéo, notice.
+  Les boutons Succès, Cheats, Save States et Manuel ouvrent les fonctions liées au jeu.</div>
+<figure><img src="images/s05-fiche-jeu.png" alt="Fiche détaillée d'un jeu">
+  <figcaption><b>Fiche du jeu « Batman » (NES).</b> Tout est là : les infos, le fichier, le lanceur « RetroArch (Natif) » et les médias scrapés. Avant la fiche, une courte intro « LA FORGE DES JEUX RETRO » s'affiche : une touche suffit pour la passer.</figcaption></figure>
+
+<div class="etape"><b class="pas">Favoris —</b> Survole une jaquette et clique le <b>cœur</b> : le jeu devient favori.
+  Le filtre <b>Favoris</b> de la vue standard (et le réglage du même nom dans la borne) ne montre plus que ta sélection.
+  Dans la borne, la touche <kbd>F</kbd> fait la même chose sur le jeu sélectionné.</div>
+
+<h3>Lancer un jeu</h3>
+<div class="etape"><b class="pas">Étape 3 —</b> Clique <b>LANCER LE JEU</b> dans la fiche (ou le bouton lecture au survol
+  d'une jaquette). Si l'émulateur du profil est présent, le jeu démarre dedans. Sinon, RetroMad bascule sur son
+  <b>lecteur intégré web</b> — et si le cœur web de la console n'est pas installé non plus, la zone de jeu reste noire :
+  ce n'est pas un plantage, c'est le signe qu'il manque un moteur (chapitre 10).</div>
+<figure><img src="images/s06-lancement-lecteur.png" alt="Lancement d'un jeu dans le lecteur intégré">
+  <figcaption><b>Le lecteur intégré.</b> En-tête « BATMAN — NES • ÉMULATION WEB », bouton « Quitter le jeu » en haut. Ici la zone reste noire : RetroArch n'est pas installé sur cette machine et le cœur web NES non plus. La marche à suivre est au chapitre 10.</figcaption></figure>
+<div class="etape"><b class="pas">Étape 4 —</b> Pour revenir, clique <b>Quitter le jeu</b> : tu retrouves la grille
+  exactement où tu l'avais laissée.</div>
+<figure><img src="images/s08-retour-grille.png" alt="Retour à la grille des jeux après une partie">
+  <figcaption><b>Retour à la grille.</b> La bibliothèque te réaccueille sur la console et le jeu que tu venais de lancer.</figcaption></figure>
+
+<!-- ==================== CHAPITRE 6 ==================== -->
+<h2 class="chap" id="ch6"><span class="num">6.</span> La borne : thème, panneau, fonctions, entrer/sortir, code PIN</h2>
+
+<p>La <b>borne</b> (le mode Kiosque) est l'écran « salle d'arcade » de RetroMad : plein écran, pensée pour la manette,
+faite pour être regardée de loin. Depuis la version 1.0.0, <b>la borne EST le thème RetroFE choisi</b> dans les réglages
+(chapitre 8) : ici, le thème <b>Brandir</b>, avec ses plaques de firmes gravées façon forge.</p>
+
+<div class="etape"><b class="pas">Entrer dans la borne —</b> Clique <b>Kiosque Arcade</b> dans la barre latérale
+  (touche <kbd>F11</kbd>). Tu arrives sur le premier niveau du thème : les <b>firmes</b>.</div>
+<figure><img src="images/b16-firmes-propre.png" alt="La borne, niveau des firmes du thème Brandir">
+  <figcaption><b>La borne, niveau Firmes.</b> <kbd>←</kbd><kbd>→</kbd> pour défiler, <kbd>Entrée</kbd> pour ouvrir. Nintendo est sélectionnée : « EST. 1889 — JAPON (KYOTO) », 5 collections. La ligne d'aide en bas de l'écran résume toutes les touches (chapitre 9).</figcaption></figure>
+
+<div class="etape"><b class="pas">Niveau Systèmes —</b> <kbd>Entrée</kbd> sur une firme ouvre ses <b>consoles</b>,
+  présentées de la même façon.</div>
+<figure><img src="images/b02-systemes.png" alt="La borne, niveau des systèmes">
+  <figcaption><b>La borne, niveau Systèmes.</b> Ici la NES de Nintendo, sélectionnée parmi les consoles de la firme.</figcaption></figure>
+
+<div class="etape"><b class="pas">Niveau Jeux —</b> <kbd>Entrée</kbd> sur une console ouvre sa <b>liste de jeux</b>
+  (193 jeux NES sur cette machine). Attention : dans le thème, <kbd>Entrée</kbd> sur un jeu le <b>lance directement</b> —
+  il n'y a pas de fiche dans la borne ; la fiche détaillée vit dans la vue standard (chapitre 5).
+  <kbd>Échap</kbd> remonte d'un niveau.</div>
+<figure><img src="images/b03-jeux.png" alt="La borne, liste des jeux d'un système">
+  <figcaption><b>La borne, niveau Jeux.</b> La liste défile au clavier ou à la manette ; les lettres <kbd>↑</kbd><kbd>↓</kbd> et les genres <kbd>PgUp</kbd>/<kbd>PgDn</kbd> accélèrent la recherche (chapitre 9).</figcaption></figure>
+
+<h3>Le panneau de la borne</h3>
+<div class="etape"><b class="pas">Étape 1 —</b> Le panneau regroupe toutes les fonctions de la borne. Ouvre-le par la
+  <b>languette à gauche de l'écran</b>, par <kbd>Ctrl</kbd>+<kbd>B</kbd>, ou par le bouton <b>L3</b> de la manette
+  (le clic du stick gauche). Il se referme de la même façon, et il démarre toujours fermé quand on entre dans la borne.</div>
+<figure><img src="images/b05-panneau.png" alt="Le panneau de la borne ouvert">
+  <figcaption><b>Le panneau de la borne.</b> En haut, les crédits (99). Puis : Hasard, Jukebox Chiptune, Succès Rétro, Tournois Arcade, Manuels &amp; Notices, Profils Shaders, Filtre CRT, Studio de Thèmes, Projecteur, Aide PDF (F1), Administration, et <b>Quitter la borne</b>.</figcaption></figure>
+
+<div class="etape"><b class="pas">Hasard —</b> Tire un jeu au sort dans la bibliothèque et te le propose. Idéal quand « tout a l'air bien ».</div>
+
+<div class="etape"><b class="pas">Jukebox Chiptune —</b> Une playlist de mélodies cultes <b>générées en direct</b>
+  par un synthétiseur 8/16-bit (aucun fichier audio) : Super Mario World, Zelda, Green Hill Zone, Mega Man 2…
+  Boutons lecture/pause, piste suivante, volume, et la <b>soundboard</b> arcade : « Insérer Pièce (Coin) »,
+  « Champignon Power-Up », « Fanfare Victoire ». « Couper le Jukebox » l'arrête complètement.</div>
+<figure><img src="images/b06-jukebox.png" alt="Le Jukebox Chiptune Rétro">
+  <figcaption><b>Jukebox Chiptune Rétro.</b> 6 pistes, un égaliseur animé, et la soundboard pour mettre l'ambiance dans la pièce.</figcaption></figure>
+
+<div class="etape"><b class="pas">Succès Rétro —</b> Tes trophées façon RetroAchievements : niveau, points d'expérience
+  et trophées débloqués au fil des parties.</div>
+<figure><img src="images/b07-succes.png" alt="Les succès et trophées">
+  <figcaption><b>RetroAchievements &amp; Trophées.</b> Ici : niveau 14, 145 XP, 6 trophées sur 12.</figcaption></figure>
+
+<div class="etape"><b class="pas">Tournois Arcade —</b> Un générateur de tableau de tournoi (bracket) pour 4 ou 8 joueurs :
+  parfait pour les soirées entre amis, le gagnant avance manche après manche.</div>
+<figure><img src="images/b08-tournois.png" alt="Le générateur de tournois arcade">
+  <figcaption><b>Tournoi Arcade &amp; Multijoueur.</b> Inscris les joueurs, l'appli construit le tableau des matchs.</figcaption></figure>
+
+<div class="etape"><b class="pas">Manuels &amp; Notices —</b> Le livret d'époque du jeu sélectionné, feuilleté page par page,
+  comme la notice papier d'origine. Le bouton « Guide RétroMAD (PDF) » ouvre le guide intégré.</div>
+<figure><img src="images/b09-manuels.png" alt="Le lecteur de manuels d'époque">
+  <figcaption><b>Livret &amp; Manuel d'Époque.</b> Ici le manuel de Super Mario World, 4 pages consultables à l'écran.</figcaption></figure>
+
+<div class="etape"><b class="pas">Profils Shaders —</b> Les <b>shaders</b> sont des filtres qui redonnent à l'image
+  le rendu des écrans d'époque : <b>CRT 15kHz</b> (lignes de balayage), <b>Trinitron</b>, <b>Game Boy DMG</b> (le fameux vert),
+  <b>TFT GBA</b>, <b>Vectrex</b>, <b>Pixel Art Brut</b>. L'aperçu change en direct ; le raccourci est <kbd>Alt</kbd>+<kbd>C</kbd>,
+  et « Filtres Éteints » coupe tout. Le panneau contient aussi l'interrupteur rapide <b>Filtre CRT</b>.</div>
+<figure><img src="images/b10-shaders.png" alt="Les profils de shaders et filtres d'écran rétro">
+  <figcaption><b>SHADERS &amp; FILTRES D'ÉCRAN RÉTRO.</b> Choisis un profil, l'aperçu à droite montre le rendu immédiatement.</figcaption></figure>
+
+<div class="etape"><b class="pas">Projecteur —</b> Le mode « 2ème écran &amp; rétroprojecteur » : une image pour les joueurs,
+  une image pour les spectateurs. Tu y règles le <b>marquee</b> (le bandeau lumineux du haut de la borne), la calibration
+  de l'image projetée (keystone, contraste) et le texte défilant, puis <b>LANCER LA PROJECTION KIOSQUE</b>.</div>
+<figure><img src="images/b12-projecteur.png" alt="Le mode Kiosque sur deuxième écran et rétroprojecteur">
+  <figcaption><b>Mode Kiosque sur 2ème Écran &amp; Rétroprojecteur.</b> À gauche la régie (ce que tu contrôles), à droite ce que voient les spectateurs.</figcaption></figure>
+
+<div class="etape"><b class="pas">Second écran (F9) —</b> La touche <kbd>F9</kbd> envoie sur le second écran le <b>marquee</b> :
+  la plaque de la firme ou de la console en cours, en plein écran. C'est l'enseigne lumineuse de ta borne.</div>
+<figure><img src="images/b19-second-ecran-f9.png" alt="Le marquee du second écran">
+  <figcaption><b>Le marquee (F9).</b> La plaque « NINTENDO — EST. 1889 — JAPON (KYOTO) » du thème Brandir, affichée sur le second écran.</figcaption></figure>
+
+<div class="note"><b>Deux précisions honnêtes :</b> dans cette version, le panneau n'a pas de bouton Speedrun —
+  le chronomètre Speedrun fait partie des <b>widgets de la borne</b> qui s'activent dans l'Administration
+  (chapitre 8). Et les boutons <b>Studio de Thèmes</b> et <b>Aide PDF (F1)</b> ouvrent des outils à côté de la borne
+  (l'éditeur de thèmes de la partie II, et le guide PDF).</div>
+
+<h3>Sortir de la borne</h3>
+<div class="etape"><b class="pas">Étape 2 —</b> Panneau → <b>Quitter la borne</b>. Tu peux aussi appuyer sur <kbd>Échap</kbd>
+  quand tu es tout en haut du thème (niveau Firmes), ou sur <b>Start</b> à la manette. Dans tous les cas, RetroMad
+  demande ton <b>code PIN à 4 chiffres</b> : c'est ce qui empêche un invité de quitter la borne ou d'ouvrir les réglages.</div>
+<figure><img src="images/b17-pin-admin.png" alt="La demande du code PIN pour quitter la borne">
+  <figcaption><b>Déverrouillage Administration.</b> Compose ton code sur le pavé numérique (ou à la manette). La croix en haut à droite referme la fenêtre sans rien changer.</figcaption></figure>
+<div class="etape"><b class="pas">Étape 3 —</b> Code correct : tu reviens à la <b>vue standard</b>. Si tu étais passé par
+  <b>Administration</b> (ou <kbd>F12</kbd>), c'est l'Administration qui s'ouvre (chapitre 8).</div>
+
+<!-- ==================== CHAPITRE 7 ==================== -->
+<h2 class="chap" id="ch7"><span class="num">7.</span> Gestion &amp; Musée</h2>
+
+<p>La couche « Gestion » de RetroMad, c'est l'Administration côté bibliothèque : savoir où en est ta collection,
+la nettoyer, et préparer les images que la borne affiche (le « Musée »).</p>
+
+<div class="etape"><b class="pas">Le Tableau de bord —</b> La page d'accueil de l'Administration résume tout :
+  nombre de jeux, de favoris, de consoles et de constructeurs, taux de scraping, place occupée sur le disque,
+  BIOS manquants, nombre d'émulateurs, répartition des jeux par firme, et la « santé » de la collection
+  (jaquettes, BIOS, favoris, code PIN configuré ou non).</div>
+<figure><img src="images/a01-admin-accueil.png" alt="Le tableau de bord de l'Administration">
+  <figcaption><b>Tableau de bord.</b> 201 jeux, 1 favori, 119 consoles, 19 constructeurs, scraping à 64 % (128/201), 42 Mo de médias, 5 BIOS manquants sur le tableau de bord, 17 émulateurs dont 2 auto-détectés.</figcaption></figure>
+
+<div class="etape"><b class="pas">Le Catalogue —</b> C'est l'atelier de la collection (capture au chapitre 2) :
+  scanner les ROMs, tout scraper, revérifier les BIOS, et corriger jeu par jeu — jaquettes manquantes (26 ici),
+  doublons (7), poids sur le disque. Chaque ligne se joue, se duplique, se scrape, s'édite ou se supprime.</div>
+
+<div class="etape"><b class="pas">Les Statistiques —</b> Temps de jeu et nombre de lancements, jeu par jeu.
+  La page se remplit toute seule au fil des parties lancées depuis RetroMad. Tant qu'aucune partie n'a été
+  comptabilisée, elle affiche simplement qu'il n'y a encore rien à montrer.</div>
+<figure><img src="images/a04-statistiques.png" alt="La page Statistiques encore vide">
+  <figcaption><b>Statistiques.</b> « Aucune statistique de jeu pour l'instant » : les parties se comptent automatiquement, reviens après quelques sessions de jeu.</figcaption></figure>
+
+<div class="etape"><b class="pas">Le Musée vers la borne —</b> Les thèmes de la borne affichent les jaquettes des jeux
+  (le « Musée »). Pour que le thème les trouve, l'Administration → <b>Mode Kiosk</b> contient le bouton
+  <b>« EXPORTER LES IMAGES DU MUSÉE VERS L'ARBORESCENCE RETROFE »</b> : il copie les médias scrapés dans
+  l'arborescence que les thèmes lisent (<i>public/collections/…/medium_artwork/…</i>), sans toucher aux originaux.
+  Un nouvel export ne recopie que ce qui a changé. Pense à le relancer après un gros scraping.</div>
+
+<!-- ==================== CHAPITRE 8 ==================== -->
+<h2 class="chap" id="ch8"><span class="num">8.</span> Administration et réglages</h2>
+
+<p>L'<b>Administration</b> est la troisième couche de RetroMad : tout ce qui se règle. Ouvre-la avec <kbd>F12</kbd>
+ou le bouton Administration (code PIN demandé), ferme-la avec la croix en haut à droite. Son menu, à gauche :
+<b>Vue d'ensemble</b> (Tableau de bord, Journal d'actions), <b>Bibliothèque</b> (Catalogue Jeux, Statistiques,
+Consoles, Constructeurs, Émulateurs), <b>Outils</b> (BIOS &amp; Firmwares, Cœurs Libretro, Scraper, Manettes),
+<b>Système</b> (Dossiers, Mode Kiosk, Apparence, Sauvegardes, JSON Brut). Les chapitres 2 à 4 ont déjà montré
+Dossiers, Catalogue, Scraper, Émulateurs, Cœurs et BIOS ; voici les écrans restants, en commençant par le plus important.</p>
+
+<h3>Mode Kiosk : la borne et son ambiance</h3>
+<div class="etape"><b class="pas">Haut de page —</b> Le <b>thème d'ambiance</b> de la vue kiosque classique
+  (Auto selon les saisons, Néon par défaut, Halloween, Noël), puis les <b>Widgets de la borne</b> : chaque fonction
+  du panneau s'allume ou s'éteint ici, une par une — Mes Vedettes, Le défi du jour, Aperçu en direct, Crédits Arcade,
+  Jeu au Hasard, Jukebox Chiptune, Succès, Tournois, Manuels, Shaders, Speedrun. Plus bas : l'ordre et la visibilité
+  des firmes, et <b>Mes Vedettes</b>, les jeux épinglés qui ouvrent le carrousel de la borne.</div>
+<figure><img src="images/a13-mode-kiosk.png" alt="Administration, Mode Kiosk, widgets de la borne">
+  <figcaption><b>Administration → Mode Kiosk (haut).</b> « PERSONNALISATION DE LA BORNE » : ambiance, widgets tous actifs ici, puis l'ordre des firmes.</figcaption></figure>
+
+<div class="etape"><b class="pas">Bas de page —</b> Quatre réglages à connaître :
+  <b>Mode Kiosk (Borne d'Arcade)</b> verrouille l'interface (paramètres et édition inaccessibles sans code PIN) ;
+  le <b>CODE PIN DE DÉVERROUILLAGE (4 CHIFFRES)</b> se change ici ;
+  <b>Filtrer uniquement les Favoris en Kiosk</b> ne propose aux joueurs que tes jeux sélectionnés ;
+  et le <b>Mode démo (attract)</b>, détaillé au chapitre 10. Termine par <b>ENREGISTRER LES RÈGLES KIOSK</b>.</div>
+<figure><img src="images/a13c-theme-borne.png" alt="Administration, Mode Kiosk, bas de page et thème de la borne">
+  <figcaption><b>Administration → Mode Kiosk (bas).</b> On y voit aussi « Mes Vedettes (Accueil) » en haut, le code PIN masqué, le Mode démo décoché, le thème de la borne et l'export du Musée.</figcaption></figure>
+
+<div class="etape"><b class="pas">Le thème de la borne —</b> C'est LE réglage qui décide de l'écran de ta borne :
+  <b>NOM DU THÈME RETROFE</b> (ici « Arcades »). L'explication est écrite dans la page : « La borne affiche toujours
+  un thème au format RetroFE / CoinOPS : c'est lui, l'écran de la borne. Nom vide ou introuvable : thème « Brandir ».
+  Si le thème est illisible, la borne repasse automatiquement sur la vue kiosque classique, avec une mention du repli. »
+  Le thème se lit dans le dossier <i>public/themes/&lt;nom&gt;/</i> — c'est là que l'Éditeur de thèmes (partie II) travaille.</div>
+
+<h3>Apparence et sons de l'interface</h3>
+<div class="etape"><b class="pas">Apparence —</b> Les <b>Effets Sonores Rétro 8-bit</b> (bruitages au curseur, à la validation,
+  au retour et au monnayeur), leur volume, et des boutons pour les écouter (Curseur, Validation, Insert Coin, Étoile, Fanfare).
+  Le <b>Filtre CRT Scanlines &amp; Phosphore</b> pose un rendu cathodique sur l'interface. Les <b>Effets Visuels d'Ambiance</b>
+  de la borne (vidéos de fond des firmes, halos néon, animations) se coupent ici si la machine est modeste —
+  l'option <b>Performance automatique</b> les coupe d'elle-même si l'affichage tombe sous 30 images/seconde pendant 8 secondes.
+  Le bouton <b>Ouvrir l'Atelier Studio</b> mène à l'atelier de thèmes communautaire. Valide avec <b>ENREGISTRER APPARENCE &amp; AUDIO</b>.</div>
+<figure><img src="images/a14-apparence.png" alt="Administration, Apparence et audio">
+  <figcaption><b>Administration → Apparence.</b> Sons 8-bit activés, volume à 80 %, filtre CRT décoché, effets d'ambiance activés avec la protection « Performance automatique ».</figcaption></figure>
+
+<h3>Sauvegardes</h3>
+<div class="etape"><b class="pas">Sauvegardes —</b> <b>Exporter la Base Complète (JSON)</b> génère une archive horodatée
+  de tout : jeux, jaquettes, consoles personnalisées et profils. <b>Restaurer depuis un Fichier JSON</b> recharge une
+  telle archive. <b>Exporter CSV</b> sort la liste des jeux pour un tableur (Excel / LibreOffice Calc).
+  En bas, la zone rouge : <b>Restaurer les Données d'Origine</b> réinitialise consoles d'usine, firmes et réglages —
+  à n'utiliser qu'en dernier recours, et après un export.</div>
+<figure><img src="images/a15-sauvegardes.png" alt="Administration, Sauvegardes et restauration">
+  <figcaption><b>Administration → Sauvegardes.</b> « Exportez ou restaurez l'intégralité de vos consoles, firmes, jaquettes, jeux et paramètres en un seul fichier. »</figcaption></figure>
+
+<h3>Les autres écrans, en un coup d'œil</h3>
+<div class="galerie">
+  <figure><img src="images/a02-journal.png" alt="Journal d'actions">
+    <figcaption><b>Journal d'actions.</b> L'historique de ce qui a été fait dans l'Administration : pratique pour retrouver quand un réglage a changé.</figcaption></figure>
+  <figure><img src="images/a05-consoles.png" alt="Consoles">
+    <figcaption><b>Consoles.</b> Les 119 systèmes du catalogue : ceux qui ont des jeux, et tous ceux que RetroMad sait reconnaître.</figcaption></figure>
+  <figure><img src="images/a06-constructeurs.png" alt="Constructeurs">
+    <figcaption><b>Constructeurs.</b> Les 19 firmes (Nintendo, SEGA, Sony…) qui structurent la borne, niveau Firmes.</figcaption></figure>
+  <figure><img src="images/a11-manettes.png" alt="Manettes">
+    <figcaption><b>Manettes.</b> La page de contrôle des manettes : vérifie que chaque bouton répond avant une session borne.</figcaption></figure>
+  <figure><img src="images/a16-json.png" alt="JSON Brut">
+    <figcaption><b>JSON Brut.</b> Les données de RetroMad en texte brut (réglages et jeux). Réservé aux utilisateurs avancés : une erreur ici peut casser la bibliothèque, exporte avant de toucher.</figcaption></figure>
+</div>
+
+<!-- ==================== CHAPITRE 9 ==================== -->
+<h2 class="chap" id="ch9"><span class="num">9.</span> Raccourcis clavier et manette</h2>
+
+<h3>Dans la borne (thème)</h3>
+<p>La ligne d'aide en bas de l'écran de la borne résume tout ; la voici en clair :</p>
+<table>
+  <tr><th>Touche</th><th>Action</th></tr>
+  <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Défiler (firmes, systèmes, jeux)</td></tr>
+  <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Sauter par lettre dans une liste</td></tr>
+  <tr><td><kbd>PgUp</kbd> <kbd>PgDn</kbd></td><td>Sauter par genre dans la liste des jeux</td></tr>
+  <tr><td><kbd>Entrée</kbd></td><td>Valider / ouvrir — sur un jeu : le lancer</td></tr>
+  <tr><td><kbd>Échap</kbd></td><td>Retour — à la racine (Firmes) : quitter la borne (code PIN demandé)</td></tr>
+  <tr><td><kbd>F</kbd></td><td>Mettre / retirer le jeu sélectionné des favoris</td></tr>
+  <tr><td><kbd>Tab</kbd></td><td>Afficher la playlist (Jukebox)</td></tr>
+  <tr><td><kbd>F9</kbd></td><td>Marquee sur le second écran</td></tr>
+  <tr><td><kbd>F12</kbd></td><td>Ouvrir l'Administration (code PIN demandé)</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd></td><td>Ouvrir / fermer le panneau de la borne</td></tr>
+  <tr><td><kbd>Alt</kbd>+<kbd>C</kbd></td><td>Ouvrir les profils de shaders</td></tr>
+  <tr><td><kbd>F1</kbd></td><td>Aide PDF</td></tr>
+</table>
+
+<h3>À la manette, dans la borne</h3>
+<table>
+  <tr><th>Bouton</th><th>Action</th></tr>
+  <tr><td>Croix directionnelle / stick</td><td>Naviguer</td></tr>
+  <tr><td>A</td><td>Valider / lancer</td></tr>
+  <tr><td>B</td><td>Retour</td></tr>
+  <tr><td>L3 (clic du stick gauche)</td><td>Ouvrir / fermer le panneau de la borne</td></tr>
+  <tr><td>Start (bouton 9)</td><td>Quitter la borne (code PIN demandé)</td></tr>
+</table>
+
+<h3>Dans la vue standard</h3>
+<table>
+  <tr><th>Touche</th><th>Action</th></tr>
+  <tr><td><kbd>F11</kbd> ou bouton Kiosque Arcade</td><td>Entrer dans la borne</td></tr>
+  <tr><td><kbd>F12</kbd></td><td>Ouvrir l'Administration</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd></td><td>Replier / déplier la barre latérale</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Ouvrir la recherche</td></tr>
+  <tr><td><kbd>Entrée</kbd> dans la recherche</td><td>Lancer le jeu sélectionné</td></tr>
+  <tr><td><kbd>Échap</kbd></td><td>Fermer la fenêtre ouverte (recherche, fiche…)</td></tr>
+</table>
+<p>Le pied de la vue standard rappelle les boutons de manette : <b>A</b> jouer/sélectionner, <b>B</b> retour,
+<b>X</b> favori, <b>Y</b> fiche du jeu, <b>LB/RB</b> changer de console, <b>Select</b> jeu au hasard,
+et <b>Select + Start</b> ensemble : les raccourcis de la borne. L'indicateur en bas à droite dit si c'est le
+clavier ou la manette qui est « actif ».</p>
+
+<!-- ==================== CHAPITRE 10 ==================== -->
+<h2 class="chap" id="ch10"><span class="num">10.</span> Dépannage</h2>
+
+<h3>« Le jeu n'a pas pu démarrer »</h3>
+<div class="etape">C'est le souci le plus fréquent, et il a presque toujours la même cause : <b>l'émulateur du jeu
+  n'est pas installé</b> (ou son chemin est faux). RetroMad l'écrit noir sur blanc dans un bandeau, et le lecteur
+  intégré prend le relais quand il peut.</div>
+<figure><img src="images/s07-bandeau-erreur.png" alt="Le bandeau d'erreur de lancement">
+  <figcaption><b>Le bandeau d'erreur.</b> « Le jeu n'a pas pu démarrer — L'émulateur n'est pas installé… Le lecteur intégré a pris le relais. » Rien n'est cassé : il manque un moteur.</figcaption></figure>
+<div class="etape"><b class="pas">La marche à suivre —</b>
+  1) Administration → <b>Cœurs Libretro</b> → <b>INSTALLER TOUT EN 1 CLIC</b> (chapitre 4) : RetroArch et ses cœurs
+  s'installent depuis l'application. 2) Vérifie dans <b>Émulateurs</b> que le profil pointe vers un programme qui
+  existe vraiment (bouton Auto-Détecter). 3) Relance le jeu depuis sa fiche.</div>
+
+<h3>La zone du lecteur intégré reste noire</h3>
+<div class="etape">Le lecteur web (capture au chapitre 5) a besoin du <b>cœur web</b> de la console. S'il n'est pas là,
+  l'écran reste noir sans message d'erreur. Même remède : installe les cœurs depuis l'Administration, ou lance le jeu
+  via l'émulateur natif une fois RetroArch en place.</div>
+
+<h3>Un jeu réclame un BIOS</h3>
+<div class="etape">Certaines consoles ne démarrent aucun jeu sans leur BIOS (chapitre 4). Administration →
+  <b>BIOS &amp; Firmwares</b> te dit lesquels manquent et l'empreinte MD5 attendue. Place les fichiers dans le dossier
+  des BIOS (Administration → Dossiers pour vérifier lequel), puis <b>Vérifier l'Intégrité MD5</b>.</div>
+
+<h3>La borne ne lance jamais sa démo tout seule</h3>
+<div class="etape">C'est normal si le <b>Mode démo (attract)</b> est éteint — c'est son état par défaut.
+  Le texte du réglage (Administration → Mode Kiosk) le dit : « Éteint (défaut) : la borne ne lance jamais la démo
+  automatique du thème, même si le thème la prévoit dans son settings.conf. Allumé : la démo démarre après le délai
+  d'inactivité réglé par le thème. » Coche la case, enregistre les règles Kiosk, et la borne lancera la démo du thème
+  après le délai prévu par le thème (réglable dans l'Éditeur de thèmes, partie II, chapitre 5).</div>
+
+<h3>Le thème de la borne n'est pas celui attendu</h3>
+<div class="etape">Vérifie le <b>NOM DU THÈME RETROFE</b> (Administration → Mode Kiosk) : il doit correspondre,
+  lettre pour lettre, au dossier du thème dans <i>public/themes/</i>. Vide ou introuvable, RetroMad retombe sur
+  le thème « Brandir » ; thème illisible, il repasse sur la vue kiosque classique en affichant une mention du repli.</div>
+
+<h3>Tu as oublié ton code PIN</h3>
+<div class="alerte"><b>Soyons honnêtes :</b> il n'existe pas de code de secours. Le code PIN est stocké dans les
+  réglages de RetroMad (dossier <i>public/donnees</i>). Si tu es complètement bloqué, la page <b>Sauvegardes</b> de
+  l'Administration permet de restaurer une base exportée plus tôt — d'où l'intérêt d'exporter ta base de temps en
+  temps (chapitre 8). Évite de modifier les fichiers de données à la main : une sauvegarde propre vaut mieux qu'un bricolage.</div>
+
+<!-- ==================== PARTIE II ==================== -->
+<h2 class="chap" id="e1"><span class="num">II.1</span> Éditeur de thèmes — Prise en main : ouvrir ou créer un thème</h2>
+
+<p><b>Brandir — Éditeur de thèmes</b> est le programme compagnon de RetroMad : il sert à créer et modifier les thèmes
+de la borne (au format RetroFE) <b>entièrement à la souris, sans écrire une ligne de code</b>. Sa promesse est écrite
+sur son écran d'accueil : « L'aperçu est le vrai moteur de thèmes : ce que vous voyez est ce que la borne affichera. »
+Autrement dit, pas de mauvaise surprise : l'aperçu de l'éditeur EST le rendu de la borne.</p>
+
+<figure><img src="images/e01-accueil.png" alt="Écran d'accueil de l'Éditeur de thèmes">
+  <figcaption><b>L'accueil de l'éditeur (v0.3.0).</b> La barre du haut : Ouvrir un thème, Nouveau thème, Enregistrer, Annuler, Rétablir, Tester dans la borne, Exporter (zip), Importer (zip). À droite, l'aperçu peut utiliser « Mes jeux (RetroMad) » ou le mode « Démonstration ». En bas : « Données RetroMad chargées pour l'aperçu (lecture seule) » — l'éditeur lit tes jeux pour l'aperçu, il n'y touche jamais.</figcaption></figure>
+
+<div class="etape"><b class="pas">Étape 1 —</b> Clique <b>Ouvrir un thème</b>. L'éditeur liste les thèmes du dossier
+  des thèmes de RetroMad (le chemin est affiché sur l'accueil). Choisis une carte pour ouvrir le thème.
+  Les boutons en bas permettent de <b>choisir un autre dossier de thème</b> ou de <b>changer le dossier des thèmes</b>.</div>
+<figure><img src="images/e02-liste-themes.png" alt="La liste des thèmes dans l'éditeur">
+  <figcaption><b>Ouvrir un thème.</b> Ici : Arcades, Brandir, BrandirCopie (la copie de travail de ce guide), carbon-rgs-v2, Ergo Proxy, PixelPerfect, PreuveEditeur.</figcaption></figure>
+
+<div class="ok"><b>Règle d'or, appliquée pour ce guide :</b> ne travaille jamais directement sur un thème que tu aimes.
+  Duplique son dossier dans l'explorateur Windows, travaille sur la copie (ici « BrandirCopie »), et ne remplace
+  l'original que quand le résultat te plaît. La copie d'essai de ce guide a été supprimée à la fin, les thèmes
+  réels n'ont pas été touchés.</div>
+
+<div class="etape"><b class="pas">Étape 2 —</b> Pour partir de zéro, clique <b>Nouveau thème</b> : l'éditeur crée
+  un thème minimal que tu habilles ensuite élément par élément (chapitre suivant).</div>
+
+<!-- ==================== E2 LAYOUT ==================== -->
+<h2 class="chap" id="e2"><span class="num">II.2</span> Le layout : éléments, couches et propriétés</h2>
+
+<p>Un thème est fait de <b>fichiers d'écrans</b>, visibles en onglets en haut de l'éditeur :
+<b>layout.xml</b> (l'écran principal de la borne), <b>splash.xml</b> (l'écran de démarrage) et
+<b>layout - 1.xml</b> (le second écran, celui du marquee). Chaque écran est une <b>scène</b> (1920×1080 pour Brandir)
+remplie d'<b>éléments</b> empilés en <b>couches</b> numérotées : la couche 19 est au-dessus de la couche 5.</p>
+
+<figure><img src="images/e03-layout.png" alt="L'éditeur de layout avec la scène du thème Brandir">
+  <figcaption><b>L'éditeur de layout.</b> À gauche, les éléments par couche (images, textes, menus…), chacun avec un œil (montrer/cacher) et un cadenas (verrouiller). Au centre, la scène telle que la borne l'affichera. À droite, les propriétés de la scène et, plus bas dans le panneau, les sons de l'écran et les réglages du thème. En haut de la scène : les onglets d'aperçu Firmes / Systèmes / Jeux, les boutons Préc. / Suiv. / Entrer / Retour pour naviguer comme dans la borne, Pause, Grille, Magnétisme et le zoom (52 % ici).</figcaption></figure>
+
+<div class="etape"><b class="pas">Ajouter un élément —</b> Choisis son type dans la liste déroulante puis <b>+ Ajouter</b>.
+  Les types proposés : Scène, Image, Vidéo, Texte, Image du jeu, Vidéo du jeu, Texte du jeu, Texte défilant,
+  Son du jeu, Meilleurs scores, Texte d'état, Zone de rognage, Menu. Les boutons <b>Dupliquer</b>, <b>Supprimer</b>,
+  <b>Copier</b> et <b>Coller</b> agissent sur l'élément sélectionné.</div>
+
+<div class="etape"><b class="pas">Déplacer et régler —</b> Glisse l'élément à la souris sur la scène.
+  Les flèches du clavier le déplacent au pixel près (1 px, ou 10 px avec <kbd>Maj</kbd>) ; <kbd>Ctrl</kbd>+clic
+  sélectionne plusieurs éléments. Le <b>Magnétisme</b> et la <b>Grille</b> (pas réglable, 10 par défaut ici) aident
+  à aligner. La barre du bas le rappelle : « Glisser = déplacer · ←→↑↓ = 1 px · Maj = 10 px · Ctrl+clic = multi-sélection ».</div>
+
+<figure><img src="images/e03b-proprietes.png" alt="Les propriétés de la scène">
+  <figcaption><b>Les propriétés de la scène.</b> Largeur et hauteur (1920×1080), nombre d'éléments (27 pour Brandir), polices du thème (Cinzel, Saira). C'est ici que se règle le fond de l'écran.</figcaption></figure>
+
+<div class="etape"><b class="pas">Les propriétés d'un élément —</b> Clique un élément : le panneau de droite montre
+  sa <b>taille</b> (largeur/hauteur, ou « = étirer » pour remplir), son <b>point d'ancrage</b>, sa <b>couche</b> (0 à 19),
+  son <b>apparence</b> (transparence, angle, fond coloré) et son <b>média</b> (le fichier image ou vidéo du thème).</div>
+<figure><img src="images/e03c-element.png" alt="Les propriétés d'un élément du thème">
+  <figcaption><b>Propriétés d'un élément.</b> Tout se fait en formulaires et en curseurs : aucun XML à écrire, l'éditeur s'en charge à l'enregistrement.</figcaption></figure>
+
+<!-- ==================== E3 ANIMATIONS ==================== -->
+<h2 class="chap" id="e3"><span class="num">II.3</span> Les animations</h2>
+
+<p>Chaque élément peut bouger : entrer en fondu, pulser en mode démo, glisser quand un jeu devient sélectionné…
+Dans les propriétés de l'élément, la section <b>ANIMATIONS</b> liste ses animations avec leur déclencheur,
+leur nombre d'étapes et leur durée. Les boutons permettent de <b>jouer</b> l'animation dans l'aperçu,
+de la mettre en <b>boucle</b>, ou de la supprimer.</p>
+
+<figure><img src="images/e04-animations.png" alt="La section Animations d'un élément">
+  <figcaption><b>Les animations de l'élément wordmark.</b> « Mode démo (boucle) » : 3 étapes, 5,5 s. « Sortie du mode démo » : 1 étape, 0,3 s. En dessous, le déclencheur choisi (« Entrée dans l'écran ») et le bouton « + Ajouter une animation ».</figcaption></figure>
+
+<div class="etape"><b class="pas">Ajouter une animation —</b> Choisis le <b>déclencheur</b> dans la liste :
+  Entrée dans l'écran, Sortie de l'écran, Repos, Repos du menu, Défilement du menu, Un jeu devient sélectionné,
+  Lancement d'un jeu, Retour d'un jeu, Entrée dans la liste, Sortie de la liste, Saut dans le menu,
+  Entrée en mode démo, Liste suivante / précédente… Puis clique <b>+ Ajouter une animation</b> et règle ses étapes :
+  chaque étape déplace, zoome ou fait varier la transparence de l'élément, avec une <b>courbe d'adoucissement</b>
+  (easing) qui rend le mouvement naturel ou mécanique.</div>
+<figure><img src="images/e04b-animation-detail.png" alt="Le détail d'une animation">
+  <figcaption><b>Le détail d'une animation.</b> Les étapes se règlent une par une ; joue l'animation dans l'aperçu pour la juger avant d'enregistrer.</figcaption></figure>
+
+<div class="note"><b>Conseil :</b> le « Mode démo » d'un élément, c'est son animation quand la borne est au repos
+  (l'attract, chapitre 10 de la partie I). Si ton thème doit vivre en vitrine, c'est là que ça se joue.</div>
+
+<!-- ==================== E4 MENUS ==================== -->
+<h2 class="chap" id="e4"><span class="num">II.4</span> Les menus</h2>
+
+<p>Les <b>menus</b> sont les listes dans lesquelles on navigue : les firmes, les systèmes, les jeux.
+Dans un thème, ce sont des éléments comme les autres — dans Brandir, ce sont <b>Menu 0, Menu 1 et Menu 2</b>,
+en couche 6, marqués « (personnalisé) ». Tu les sélectionnes dans la liste des éléments ou directement sur la scène,
+et tu les déplaces et les redimensionnes exactement comme une image : la zone du menu décide de la place
+de la roue ou de la liste à l'écran.</p>
+
+<figure><img src="images/e05-menu.png" alt="Les éléments Menu dans la liste des couches">
+  <figcaption><b>Les menus du thème Brandir.</b> Couche 6 : Menu 0, Menu 1, Menu 2 (personnalisé) — un par niveau de navigation (firmes, systèmes, jeux). L'aperçu au centre montre le menu des firmes en action, avec la plaque sélectionnée entourée.</figcaption></figure>
+
+<div class="etape"><b class="pas">Tester la navigation —</b> Les boutons <b>Préc.</b> / <b>Suiv.</b>, <b>Entrer</b> et
+  <b>Retour</b> au-dessus de la scène font défiler les menus comme le ferait la manette dans la borne.
+  Les onglets <b>Firmes / Systèmes / Jeux</b> sautent directement au niveau voulu.</div>
+
+<!-- ==================== E5 REGLAGES ==================== -->
+<h2 class="chap" id="e5"><span class="num">II.5</span> Les réglages du thème (settings.conf)</h2>
+
+<p>Chaque thème a un fichier <b>settings.conf</b> : ses réglages de comportement. L'éditeur le présente en
+<b>formulaires</b> dans le bas du panneau de droite, sous « RÉGLAGES DU THÈME (SETTINGS.CONF) » :
+<b>Délai avant la démo</b> (25 secondes ici), <b>Défilement pendant la démo</b> (5 secondes), Changement de liste,
+Changement de collection, Défilement min / max (en millisecondes), <b>Lancer un jeu en démo</b> (Non/Oui —
+« Si oui, la démo peut démarrer un jeu toute seule après quelques défilements »), Démo rapide,
+listes et collections ignorées par la démo, ordre et tri des menus, dossiers de médias imposés.</p>
+
+<figure><img src="images/e06-reglages.png" alt="Le formulaire des réglages du thème">
+  <figcaption><b>Les réglages du thème en formulaires.</b> La section « Mode démo (attract) — l'écran qui défile tout seul ». L'éditeur prévient honnêtement : « Ces réglages sont écrits dans le fichier settings.conf du thème à l'enregistrement. Les commentaires du fichier d'origine ne sont pas conservés (la copie .bak les garde). »</figcaption></figure>
+
+<div class="note"><b>Le lien avec RetroMad :</b> ces délais ne servent que si le <b>Mode démo (attract)</b> est
+  allumé dans RetroMad (Administration → Mode Kiosk, partie I chapitre 10). Éteint là-bas, la borne ne lance
+  jamais la démo, quels que soient les réglages du thème.</div>
+
+<!-- ==================== E6 SONS ==================== -->
+<h2 class="chap" id="e6"><span class="num">II.6</span> Les sons</h2>
+
+<p>Chaque écran du thème a ses <b>sons</b>, réglés dans le panneau de droite, section « SONS DE CET ÉCRAN » :
+<b>Chargement de l'écran</b>, <b>Surbrillance</b> (le déplacement dans les menus), <b>Sélection</b> (la validation),
+<b>Sortie de l'écran</b>. Pour chacun : <b>Choisir un fichier…</b> pour l'assigner, <b>Écouter</b> pour l'entendre,
+<b>Retirer</b> pour le supprimer. Dans Brandir : load.wav, highlight.wav, select.wav et unload.wav.</p>
+
+<figure><img src="images/e07-sons.png" alt="Le panneau des sons de l'écran">
+  <figcaption><b>SONS DE CET ÉCRAN.</b> Les quatre moments sonores d'un écran, chacun avec son fichier et son écoute de contrôle.</figcaption></figure>
+
+<!-- ==================== E7 SAUVEGARDE ==================== -->
+<h2 class="chap" id="e7"><span class="num">II.7</span> Enregistrer et la sauvegarde .bak</h2>
+
+<div class="etape"><b class="pas">Étape 1 —</b> Clique <b>Enregistrer</b> dans la barre du haut. L'éditeur réécrit
+  les fichiers du thème (layout.xml, splash.xml, layout - 1.xml, settings.conf) à partir de tes formulaires,
+  et affiche la confirmation.</div>
+<figure><img src="images/e09-enregistre.png" alt="La confirmation d'enregistrement du thème">
+  <figcaption><b>Confirmation.</b> « Thème "BrandirCopie" enregistré. »</figcaption></figure>
+
+<div class="etape"><b class="pas">Étape 2 —</b> À chaque enregistrement, l'éditeur crée d'abord une <b>sauvegarde
+  automatique</b> : un <b>dossier copie horodaté</b> à côté du thème, nommé <i>&lt;thème&gt;.bak-&lt;date&gt;-&lt;heure&gt;</i>
+  (ici <i>BrandirCopie.bak-20261229-1641</i>). Si un réglage casse ton thème, tu peux revenir à cette copie :
+  elle contient les fichiers d'avant l'enregistrement, commentaires du settings.conf compris.</div>
+<figure><img src="images/e10-liste-bak.png" alt="La sauvegarde .bak visible dans la liste des thèmes">
+  <figcaption><b>La sauvegarde .bak dans la liste des thèmes.</b> « BrandirCopie.bak-20261229-1641 » : la copie de sécurité créée à l'enregistrement de 16 h 41. Elle s'ouvre comme un thème si tu veux comparer.</figcaption></figure>
+
+<div class="note"><b>Annuler / Rétablir :</b> tant que tu n'as pas enregistré, les boutons Annuler et Rétablir de la
+  barre du haut font revenir tes gestes en arrière et en avant, comme dans un traitement de texte.</div>
+
+<!-- ==================== E8 APERÇU ET EXPORT ==================== -->
+<h2 class="chap" id="e8"><span class="num">II.8</span> Aperçu réel et export vers RetroMad</h2>
+
+<div class="etape"><b class="pas">L'aperçu avec TES jeux —</b> L'éditeur charge les données de RetroMad en lecture
+  seule : l'onglet <b>Jeux</b> de l'aperçu montre ton thème avec ta vraie bibliothèque (ici la liste Arcade,
+  « pacman table » sélectionné), pas avec des exemples. Le sélecteur « Mes jeux (RetroMad) / Démonstration »
+  en haut à droite choisit la source de l'aperçu.</div>
+<figure><img src="images/e08-apercu-jeux.png" alt="L'aperçu de l'éditeur sur l'onglet Jeux">
+  <figcaption><b>Aperçu, onglet Jeux.</b> Le thème BrandirCopie rendu par le vrai moteur, avec les vrais jeux : c'est exactement ce que la borne affichera.</figcaption></figure>
+
+<div class="etape"><b class="pas">Tester dans la borne —</b> Le bouton <b>Tester dans la borne</b> envoie le thème
+  dans RetroMad pour un essai grandeur nature. C'est le test qui compte : manette en main, navigation réelle.</div>
+
+<div class="etape"><b class="pas">Exporter / importer —</b> <b>Exporter (zip)</b> emballe le thème en un seul fichier
+  zip, prêt à partager ou à archiver. <b>Importer (zip)</b> fait le chemin inverse : un thème reçu en zip rejoint
+  le dossier des thèmes. Ensuite, dans RetroMad, il ne reste qu'à écrire le nom du thème dans
+  Administration → Mode Kiosk → <b>NOM DU THÈME RETROFE</b> (partie I, chapitre 8) pour qu'il devienne l'écran de ta borne.</div>
+
+<div class="ok"><b>Le cercle est bouclé :</b> l'Éditeur crée le thème → RetroMad le choisit comme borne →
+  le bouton d'export du Musée (partie I, chapitre 7) lui fournit les jaquettes de tes jeux. Les deux programmes
+  se complètent, chacun dans son rôle.</div>
+
+<footer>
+  RetroMad 1.0.0 — Tutoriel complet · Brandir — Éditeur de thèmes 0.3.0<br>
+  Captures réelles prises le 29 décembre 2026 sur la machine de test (bibliothèque : 201 jeux, 119 consoles, 19 firmes).<br>
+  ⚒ Forgé par Brandir — La forge des jeux rétro
+</footer>
+
+</div>
+</body>
+</html>
