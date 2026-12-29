@@ -211,6 +211,8 @@ export interface AppSettings {
   kioskCompanyOrder?: string[];
   kioskFeaturedGames?: string[];
   systemLaunchers?: Record<string, string>;
+  /** Prototype barre latérale gauche rétractable (vue standard) : dernier état ouvert/fermé mémorisé. Absent = fermée par défaut. */
+  sidebarCollapsed?: boolean;
 }
 
 export interface EmulatorProfile {

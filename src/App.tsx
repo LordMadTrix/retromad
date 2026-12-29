@@ -779,6 +779,19 @@ export const App: React.FC = () => {
     showNotification(newCrt ? 'Filtre CRT Scanlines & Phosphore activé 📺' : 'Filtre CRT désactivé 🖥️', 'info');
   }, [playSelect, settings.crtEffect, showNotification]);
 
+  // Prototype barre latérale gauche rétractable (vue standard) : l'état
+  // est un vrai réglage persisté (sidebarCollapsed). Absent des réglages
+  // = fermée par défaut ; ensuite le dernier état choisi est mémorisé.
+  const sidebarCollapsed = settings.sidebarCollapsed ?? true;
+  const handleToggleSidebar = useCallback(async () => {
+    playSelect();
+    const next = !sidebarCollapsed;
+    setSettings((prev) => ({ ...prev, sidebarCollapsed: next }));
+    if (window.api) {
+      await window.api.saveSettings({ sidebarCollapsed: next });
+    }
+  }, [playSelect, sidebarCollapsed]);
+
   // Raccourcis clavier globaux : F1 = Guide PDF, F11 = Mode Kiosque
   // (promis par le manuel), F12 / Ctrl+Shift+A = Administration (bascule
   // ouvrir/fermer), Ctrl+K / Ctrl+F = recherche.
@@ -811,6 +824,13 @@ export const App: React.FC = () => {
         e.preventDefault();
         playSelect();
         setIsSearchOpen(true);
+      } else if (e.ctrlKey && e.key.toLowerCase() === 'b') {
+        // Ctrl+B : barre latérale rétractable de la vue standard
+        // (prototype). En mode kiosque, la barre n'existe pas : rien.
+        e.preventDefault();
+        if (!isKioskMode) {
+          void handleToggleSidebar();
+        }
       } else if (e.altKey && e.key.toLowerCase() === 'c') {
         e.preventDefault();
         handleToggleCrt();
@@ -818,7 +838,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', handleKeyShortcut);
     return () => window.removeEventListener('keydown', handleKeyShortcut);
-  }, [isKioskMode, playSelect, handleToggleCrt, settings.kioskFullscreen, currentTab]);
+  }, [isKioskMode, playSelect, handleToggleCrt, handleToggleSidebar, settings.kioskFullscreen, currentTab]);
 
 
 
@@ -1681,6 +1701,14 @@ export const App: React.FC = () => {
       setFocusedGameIndex(randIdx);
       showNotification(`🎲 Hasard : ${visibleGames[randIdx].cleanTitle}`, 'info');
     },
+    onToggleSidebar: () => {
+      // L3 (clic du stick gauche) : barre latérale rétractable de la vue
+      // standard (prototype). Bouton libre : Select/R3 = hasard,
+      // Start = menu, LB/RB = consoles — aucun geste existant volé.
+      // (Ce useGamepad n'est actif que hors kiosque, là où la barre vit.)
+      if (isPinModalOpen) return;
+      void handleToggleSidebar();
+    },
   }, !isKioskMode);
 
   return (
@@ -1814,9 +1842,12 @@ export const App: React.FC = () => {
         />
         )
       ) : (
-        <>
-          {/* Barre de navigation principale */}
+        <div className="flex-1 flex flex-row min-h-0">
+          {/* Barre latérale gauche rétractable (prototype, remplace
+              l'ancienne barre du haut de la vue standard) */}
           <Navigation
+            collapsed={sidebarCollapsed}
+            onToggleCollapsed={handleToggleSidebar}
             currentTab={isSettingsOpen ? 'settings' : currentTab}
             onTabChange={(tab) => {
               playSelect();
@@ -1884,6 +1915,9 @@ export const App: React.FC = () => {
             }}
           />
 
+          {/* Colonne de contenu : elle prend toute la hauteur libérée
+              par l'ancienne barre du haut */}
+          <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
           {/* Vues principales (Suspense : certains onglets sont chargés à la demande) */}
           <Suspense fallback={null}>
           {currentTab === 'games' && (
@@ -1983,7 +2017,8 @@ export const App: React.FC = () => {
             <CapturesView />
           )}
           </Suspense>
-        </>
+          </div>
+        </div>
       )}
 
       {/* Modales en Suspense (chargées à la demande) */}

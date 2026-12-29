@@ -135,6 +135,7 @@ interface GamepadHandlers {
   onNextTab?: () => void; // RB / R1 / R
   onMenu?: () => void;    // Start / Options
   onRandom?: () => void;  // R3 / Select
+  onToggleSidebar?: () => void; // L3 (clic stick gauche) — libre : Select/R3 = hasard, Start = menu, LB/RB = onglets
 }
 
 export function useGamepad(handlers: GamepadHandlers, enabled = true) {
@@ -204,6 +205,9 @@ export function useGamepad(handlers: GamepadHandlers, enabled = true) {
 
         // Select / R3 pour jeu au hasard
         trigger('onRandom', !!(gp.buttons[8]?.pressed || gp.buttons[11]?.pressed));
+
+        // L3 (clic du stick gauche) : barre latérale rétractable (vue standard)
+        trigger('onToggleSidebar', !!gp.buttons[10]?.pressed);
       }
 
       // Polling à ~30 Hz (une frame sur deux) : amplement suffisant vu les

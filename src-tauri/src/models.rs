@@ -424,6 +424,8 @@ pub struct AppSettings {
     pub kiosk_featured_games: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub system_launchers: Option<HashMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sidebar_collapsed: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

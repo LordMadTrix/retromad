@@ -201,6 +201,7 @@ impl StorageService {
             kiosk_company_order: None,
             kiosk_featured_games: None,
             system_launchers: None,
+            sidebar_collapsed: None,
         }
     }
 
