@@ -13,7 +13,7 @@ import {
 export const INITIAL_USER_PROFILES: UserProfile[] = [
   {
     id: 'prof-1',
-    name: 'l'utilisateur (Master)',
+    name: 'Joueur 1 (Master)',
     avatar: 'https://images.unsplash.com/photo-1566492031773-4f4e44671857?auto=format&fit=crop&w=200&q=80',
     role: 'admin',
     themeColor: '#06b6d4',
@@ -54,7 +54,7 @@ export const INITIAL_PROFILES = INITIAL_USER_PROFILES;
 
 export const INITIAL_PARENTAL_CONFIG: ParentalControlConfig = {
   enabled: false,
-  masterPin: '0000',
+  masterPin: '',
   maxDailyPlayTimeMinutes: 120,
   curfewHour: 21,
   blockGoreGames: true,

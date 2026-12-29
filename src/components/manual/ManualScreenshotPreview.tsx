@@ -514,15 +514,15 @@ export const ManualScreenshotPreview: React.FC<ManualScreenshotPreviewProps> = (
                 </div>
                 <div className="space-y-1.5 text-[10px] font-mono">
                   <div className="p-1 rounded bg-black/60 border border-slate-800 flex justify-between">
-                    <span className="text-white font-bold">Quart #1 : l'utilisateur vs Marc</span>
-                    <span className="text-amber-400">Gagnant : l'utilisateur</span>
+                    <span className="text-white font-bold">Quart #1 : Joueur 1 vs Marc</span>
+                    <span className="text-amber-400">Gagnant : Joueur 1</span>
                   </div>
                   <div className="p-1 rounded bg-black/60 border border-slate-800 flex justify-between">
                     <span className="text-white font-bold">Quart #2 : Alex vs Julien</span>
                     <span className="text-amber-400">Gagnant : Alex</span>
                   </div>
                   <div className="p-1 rounded bg-amber-500/20 border border-amber-500/50 flex justify-between text-amber-200 font-bold">
-                    <span>Demi-Finale : l'utilisateur vs Alex</span>
+                    <span>Demi-Finale : Joueur 1 vs Alex</span>
                     <span>En attente...</span>
                   </div>
                 </div>

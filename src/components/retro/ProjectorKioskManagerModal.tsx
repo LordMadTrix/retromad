@@ -400,7 +400,7 @@ export const ProjectorKioskManagerModal: React.FC<ProjectorKioskManagerModalProp
                 type="text"
                 value={settings.marqueeText}
                 onChange={(e) => handleUpdateSetting('marqueeText', e.target.value)}
-                placeholder="Ex: BIENVENUE DANS LA SALLE D'ARCADE DE L'UTILISATEUR"
+                placeholder="Ex: BIENVENUE DANS VOTRE SALLE D'ARCADE"
                 className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-cyan-300 font-mono focus:outline-none focus:border-cyan-400"
               />
             </div>

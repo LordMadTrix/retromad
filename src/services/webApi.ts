@@ -109,7 +109,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   crtEffect: false,
   uiTheme: 'neon-dark',
   kioskMode: false,
-  kioskPin: '0000',
+  kioskPin: '',
   kioskFullscreen: false,
   kioskOnlyFavorites: false,
 };

@@ -291,7 +291,7 @@ export const App: React.FC = () => {
     crtEffect: false,
     uiTheme: 'neon-dark',
     kioskMode: false,
-    kioskPin: '0000',
+    kioskPin: '',
     kioskFullscreen: true,
     kioskOnlyFavorites: false,
     themeEngineEnabled: false,
@@ -879,6 +879,20 @@ export const App: React.FC = () => {
       await window.api.setKioskMode(false);
     }
     showNotification('Mode Administration déverrouillé 🛡️.', 'success');
+  };
+
+  // Création du code PIN quand aucun n'est défini (premier lancement) :
+  // le code choisi est enregistré dans les réglages, puis le flux de
+  // déverrouillage normal enchaîne. Un réglage qui contient déjà un code
+  // n'est jamais touché par ce chemin.
+  const handleCreateKioskPin = async (newPin: string) => {
+    if (window.api) {
+      const updated = await window.api.saveSettings({ kioskPin: newPin });
+      setSettings(updated);
+    } else {
+      setSettings((prev) => ({ ...prev, kioskPin: newPin }));
+    }
+    await handleUnlockKioskSuccess();
   };
 
   // Liste des jeux actuellement filtrés (avec filtre favoris si kiosk restrictif)
@@ -2179,8 +2193,9 @@ export const App: React.FC = () => {
       {/* Modale de Déverrouillage Code PIN Kiosk */}
       <KioskPinModal
         isOpen={isPinModalOpen}
-        correctPin={settings.kioskPin || '0000'}
+        correctPin={settings.kioskPin || ''}
         onSuccess={handleUnlockKioskSuccess}
+        onCreatePin={handleCreateKioskPin}
         onClose={() => setIsPinModalOpen(false)}
         soundEnabled={settings.soundEnabled}
       />

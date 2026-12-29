@@ -17,7 +17,7 @@ Décision de l'utilisateur : la couche 3 doit recevoir un **moteur de thèmes co
 Sources de cette étude :
 
 - Dépôt `CoinOPS-Official/RetroFE` cloné le 2026-12-28 dans `D:\DEV\etude-retrofe\RetroFE` (documentation `docs/LAYOUTS.md` lue en entier, parseur `PageBuilder.cpp` sondé).
-- Audit complet du code source du moteur par Gemini (rapport `C:\Users\user\retrofe-gemini\RAPPORT-GEMINI-RETROFE.md`, 63 Ko, affirmations-clés vérifiées par sondages directs dans le code : balise `statusText` à `PageBuilder.cpp:702`, faute de frappe `easeonoutquintic` à `Tween.cpp:35`).
+- Audit complet du code source du moteur par Gemini (rapport `RAPPORT-GEMINI-RETROFE.md`, document externe hors dépôt, 63 Ko, affirmations-clés vérifiées par sondages directs dans le code : balise `statusText` à `PageBuilder.cpp:702`, faute de frappe `easeonoutquintic` à `Tween.cpp:35`).
 - Thème « Arcades » livré dans le dépôt, lu en entier (voir §2).
 - Site officiel CoinOPS, https://coinops.pages.dev/ (glossaire et FAQ, lus le 2026-12-28).
 - Code de RetroMad au commit `c4e59db` (cartographie de la couche 3 faite par lecture directe ; le rapport Claude Code commandé pour cette cartographie n'a pas abouti — voir §7).
@@ -144,7 +144,7 @@ Modèles dans `src/types/core.ts` (miroir Rust dans `src-tauri/src/models.rs`) :
 - **GameMetadata** : `releaseDate`, `developer`, `publisher`, `genres[]`, `players` (chaîne), `rating`, `synopsis`, `esrbOrPegi`, `coop`.
 - **GameMedia** : `boxart2d`, `boxart3d`, `snap`, `titleScreen`, `wheel`, `video`, `manual`, `fanart` — **réellement alimentés** par le scraper Rust (`src-tauri/src/scraper.rs`) : ScreenScraper fournit vidéo MP4 (`media/videos/<id>.mp4`), boîte 3D, wheel, fanart, snap, manuel ; Libretro-Thumbnails fournit jaquette 2D, snap et écran-titre ; le scan local détecte aussi les fichiers posés près des ROMs (`<dossier roms>/videos/<rom>.mp4`, `wheels/<rom>.png`, `boxarts3d/…`). Stockage : `.retromad_data/media/{boxarts,boxarts3d,snaps,titles,wheels,videos,fanarts,manuals,company-videos}/` (arborescence créée par `src-tauri/src/storage.rs`).
 - **System** : `name`, `manufacturer`, `releaseYear`, `generation`, `logoUrl`, specs, exposition musée ; 119 systèmes et 19 firmes en données usine (`src-tauri/data/*.json`).
-- État réel sur la machine de l'utilisateur (Administration, 2026-12-27) : **201 jeux, scraping 100 % (201/201 jaquettes)**.
+- État réel constaté sur la machine de référence (Administration) : **bibliothèque de l'utilisateur complète, scraping à 100 % (toutes les jaquettes présentes)**.
 
 ### 4.3 Correspondance RetroFE ↔ RetroMad
 
@@ -310,7 +310,7 @@ Le thème vit dans un dossier (décision §8-1). Le frontend ne peut pas lire un
 ## Annexe B — Références
 
 - Dépôt RetroFE : `D:\DEV\etude-retrofe\RetroFE` — `docs/LAYOUTS.md`, `RetroFE/Source/Graphics/PageBuilder.cpp`, `Page.cpp`, `Graphics/Animate/Tween.cpp`, `Graphics/Component/ReloadableMedia.cpp`, `LICENSE.txt` (GPL v3).
-- Audit Gemini : `C:\Users\user\retrofe-gemini\RAPPORT-GEMINI-RETROFE.md`.
+- Audit Gemini : `RAPPORT-GEMINI-RETROFE.md` (document externe, hors dépôt).
 - Thème de référence : `Package/Environment/Common/layouts/Arcades/` dans le dépôt.
 - Site officiel CoinOPS : https://coinops.pages.dev/ (glossaire : Artwork, Collection, medium_artwork, Video Types, Playlist, settings.conf ; FAQ builds ARISE).
 - RetroMad : `src/components/KioskArcadeView.tsx`, `src/types/core.ts`, `src/hooks/useGamepad.ts`, `src-tauri/src/scraper.rs`, `src-tauri/src/storage.rs`, `src-tauri/src/media_protocol.rs`, `src-tauri/src/commands.rs` (`set_kiosk_mode`).

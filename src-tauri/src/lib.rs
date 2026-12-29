@@ -70,7 +70,7 @@ fn migrate_legacy_data_dir(new_dir: &Path) {
 
 pub fn run() {
     let project_root = StorageService::detect_project_root();
-    // Choix de l'utilisateur : TOUTES les données de l'application vivent dans
+    // Choix de conception : TOUTES les données de l'application vivent dans
     // le répertoire `public/` du projet (registre des jeux, réglages,
     // métadonnées et médias dans `public/donnees/`) — rien en dehors.
     let data_dir = project_root.join("public").join("donnees");

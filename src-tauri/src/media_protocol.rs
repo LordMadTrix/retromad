@@ -92,7 +92,7 @@ fn resolve_media_file(
 
     let rel = sanitize_relative_path(&combined)?;
 
-    // 0. Arborescences du moteur de thèmes (V3, choix de l'utilisateur :
+    // 0. Arborescences du moteur de thèmes (V3, choix de conception :
     // organisation portable à la RetroFE) : pour `themes/` et
     // `collections/`, priorité au dossier `public/` du projet (celui
     // que l'utilisateur alimente à la main), puis au dossier de
@@ -285,7 +285,7 @@ mod tests {
         let storage = Arc::new(service);
 
         // Le même layout existe dans public/ et dans les données :
-        // public/ (choix de l'utilisateur) doit gagner.
+        // public/ (choix de conception) doit gagner.
         let public_layout = storage
             .project_root
             .join("public")

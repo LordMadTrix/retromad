@@ -293,7 +293,7 @@ export const useStore = create<RetroMadState>()(
       achievements: [],
       kioskConfig: {
         mode: false,
-        pin: '0000',
+        pin: '',
         fullscreen: true,
         onlyFavorites: false,
         widgets: {},
@@ -314,7 +314,7 @@ export const useStore = create<RetroMadState>()(
         crtEffect: false,
         uiTheme: 'neon-dark',
         kioskMode: false,
-        kioskPin: '0000',
+        kioskPin: '',
         kioskFullscreen: true,
         kioskOnlyFavorites: false,
         themeEngineEnabled: false,
@@ -370,7 +370,7 @@ export const useStore = create<RetroMadState>()(
           games: [],
           kioskConfig: {
             mode: false,
-            pin: '0000',
+            pin: '',
             fullscreen: true,
             onlyFavorites: false,
             widgets: {},

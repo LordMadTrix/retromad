@@ -190,7 +190,7 @@ impl StorageService {
             kiosk_animations: None,
             ui_theme: "neon-dark".to_string(),
             kiosk_mode: false,
-            kiosk_pin: "0000".to_string(),
+            kiosk_pin: String::new(),
             kiosk_fullscreen: true,
             kiosk_only_favorites: false,
             theme_engine_enabled: None,
@@ -315,7 +315,9 @@ mod tests {
         let storage = StorageService::new(tmp.path().join("data"), tmp.path().join("project"));
 
         let defaults = storage.get_settings();
-        assert_eq!(defaults.kiosk_pin, "0000");
+        // Aucun code PIN par defaut : vide = non defini, l'application
+        // propose sa creation au premier lancement.
+        assert_eq!(defaults.kiosk_pin, "");
         assert_eq!(defaults.crt_effect, Some(false));
         assert_eq!(defaults.sound_volume, Some(0.8));
 

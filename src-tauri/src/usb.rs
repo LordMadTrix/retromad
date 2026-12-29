@@ -39,14 +39,24 @@ fn candidate_usb_roots() -> Vec<(PathBuf, String)> {
 
     #[cfg(not(target_os = "windows"))]
     {
+        // Nom de l'utilisateur courant, resolu dynamiquement (aucun nom
+        // code en dur) : variables d'environnement, sinon dossier personnel.
         let user = std::env::var("USER")
             .or_else(|_| std::env::var("USERNAME"))
-            .unwrap_or_else(|_| "user".to_string());
-        let media_bases = [
-            PathBuf::from("/media").join(&user),
-            PathBuf::from("/media"),
-            PathBuf::from("/run/media").join(&user),
-        ];
+            .or_else(|_| {
+                std::env::var("HOME").map(|home| {
+                    PathBuf::from(&home)
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_default()
+                })
+            })
+            .unwrap_or_default();
+        let mut media_bases = vec![PathBuf::from("/media"), PathBuf::from("/run/media")];
+        if !user.is_empty() {
+            media_bases.insert(0, PathBuf::from("/media").join(&user));
+            media_bases.push(PathBuf::from("/run/media").join(&user));
+        }
 
         for base in media_bases {
             if let Ok(entries) = fs::read_dir(&base) {

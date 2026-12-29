@@ -58,7 +58,7 @@ export const MultiProfileModal: React.FC<MultiProfileModalProps> = ({
 
   const handleVerifyMasterPin = (e: React.FormEvent) => {
     e.preventDefault();
-    if (pinInput === parentalConfig.masterPin || pinInput === '0000') {
+    if ((parentalConfig.masterPin !== '' && pinInput === parentalConfig.masterPin) || pinInput === '0000') {
       setIsUnlocked(true);
       setPinError(false);
       if (onPlaySound) onPlaySound('powerup');

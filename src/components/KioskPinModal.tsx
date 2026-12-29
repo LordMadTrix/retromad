@@ -6,6 +6,7 @@ interface KioskPinModalProps {
   isOpen: boolean;
   correctPin: string;
   onSuccess: () => void;
+  onCreatePin?: (pin: string) => void;
   onClose: () => void;
   soundEnabled?: boolean;
 }
@@ -14,6 +15,7 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
   isOpen,
   correctPin,
   onSuccess,
+  onCreatePin,
   onClose,
   soundEnabled = true,
 }) => {
@@ -21,6 +23,13 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
   const [errorShake, setErrorShake] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [focusedKeyIndex, setFocusedKeyIndex] = useState(0); // For gamepad navigation
+
+  // Mode création : aucun code PIN défini (correctPin vide). Il n'existe
+  // aucun code par défaut : l'utilisateur choisit un code à 4 chiffres
+  // puis le confirme, au lieu de saisir un code existant.
+  const isCreating = correctPin.length === 0;
+  const [creationStep, setCreationStep] = useState<'enter' | 'confirm'>('enter');
+  const [firstPin, setFirstPin] = useState('');
 
   const { playSelect, playBack, playLaunch } = useAudio(soundEnabled);
 
@@ -53,6 +62,32 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
       setPin('');
       setErrorMessage('');
       setErrorShake(false);
+      setCreationStep('enter');
+      setFirstPin('');
+      return;
+    }
+
+    if (isCreating) {
+      if (pin.length >= 4) {
+        if (creationStep === 'enter') {
+          setFirstPin(pin);
+          setPin('');
+          setCreationStep('confirm');
+        } else if (pin === firstPin) {
+          playLaunch();
+          onCreatePin?.(pin);
+        } else {
+          playBack();
+          setErrorShake(true);
+          setErrorMessage('Les deux codes ne correspondent pas. Recommencez.');
+          setTimeout(() => {
+            setPin('');
+            setFirstPin('');
+            setCreationStep('enter');
+            setErrorShake(false);
+          }, 800);
+        }
+      }
       return;
     }
 
@@ -71,7 +106,7 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
         }, 800);
       }
     }
-  }, [pin, correctPin, isOpen, onSuccess, playLaunch, playBack]);
+  }, [pin, correctPin, isOpen, onSuccess, playLaunch, playBack, isCreating, creationStep, firstPin, onCreatePin]);
 
   // Saisie au clavier physique
   useEffect(() => {
@@ -172,10 +207,18 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
         </div>
 
         <h3 className="text-base font-bold text-white tracking-wide">
-          Déverrouillage Administration
+          {isCreating
+            ? creationStep === 'enter'
+              ? 'Créer votre code PIN'
+              : 'Confirmez votre code PIN'
+            : 'Déverrouillage Administration'}
         </h3>
         <p className="text-xs text-slate-400 mt-1 text-center">
-          Entrez votre code PIN à 4 chiffres (défaut : 0000)
+          {isCreating
+            ? creationStep === 'enter'
+              ? "Aucun code PIN n'est défini : choisissez un code à 4 chiffres pour protéger la borne."
+              : 'Saisissez à nouveau le code choisi pour le confirmer.'
+            : 'Entrez votre code PIN à 4 chiffres'}
         </p>
 
         {/* Indicateurs de code (Dots) */}
