@@ -825,8 +825,10 @@ export const App: React.FC = () => {
         playSelect();
         setIsSearchOpen(true);
       } else if (e.ctrlKey && e.key.toLowerCase() === 'b') {
-        // Ctrl+B : barre latérale rétractable de la vue standard
-        // (prototype). En mode kiosque, la barre n'existe pas : rien.
+        // Ctrl+B : barre latérale rétractable. Hors kiosque : celle de la
+        // vue standard (réglage persisté). En mode kiosque : App ne fait
+        // rien, c'est la barre latérale de la borne qui répond au même
+        // geste (voir KioskArcadeView, état de session propre).
         e.preventDefault();
         if (!isKioskMode) {
           void handleToggleSidebar();

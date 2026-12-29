@@ -7,34 +7,16 @@ const ConsoleExhibitionModal = React.lazy(() => import('./ConsoleExhibitionModal
 const CompanyExhibitionModal = React.lazy(() => import('./CompanyExhibitionModal').then((m) => ({ default: m.CompanyExhibitionModal })));
 import {
   Play,
-  Heart,
-  Settings,
   Sparkles,
   ChevronRight,
-  Flame,
   Calendar,
   Gamepad2,
-  ArrowLeft,
-  Tv,
   Landmark,
-  Dices,
-  Projector,
-  BookOpen,
-  Timer,
-  Layers,
-  Sliders,
-  Maximize2,
   Monitor,
   X,
   Star,
   GripVertical,
-  Disc3,
-  Trophy,
-  Swords,
-  LayoutGrid,
-  List,
   HardDrive,
-  Palette,
   Download,
 } from 'lucide-react';
 import { useAudio } from '../hooks/useAudio';
@@ -47,6 +29,7 @@ import {
   COMPANY_DISPLAY_BY_CATEGORY,
   type KioskCategory,
 } from './kiosk/kioskShared';
+import { KioskSidebar } from './kiosk/KioskSidebar';
 
 // Niveaux Consoles & Jeux chargés à la demande (code splitting du boot Kiosque)
 const KioskConsolesLevel = React.lazy(() => import('./kiosk/KioskConsolesLevel').then((m) => ({ default: m.KioskConsolesLevel })));
@@ -304,6 +287,12 @@ export const KioskArcadeView: React.FC<KioskArcadeViewProps> = ({
   const [kioskFavoritesOnly, setKioskFavoritesOnly] = useState<boolean>(false);
   const [failedImageIds, setFailedImageIds] = useState<Set<string>>(new Set());
   const [isCompactFit, setIsCompactFit] = useState<boolean>(false);
+  // Barre latérale gauche rétractable de la borne : état de SESSION propre
+  // à la borne — jamais persisté, il ne touche pas au réglage
+  // sidebarCollapsed de la vue standard. KioskArcadeView est remonté à
+  // chaque entrée en mode borne : la barre démarre donc FERMÉE à chaque
+  // entrée, la borne reste un plein écran propre.
+  const [kioskSidebarOpen, setKioskSidebarOpen] = useState<boolean>(false);
 
   // ── Détection Clés USB Plug & Play ──
   const [detectedUsbDrives, setDetectedUsbDrives] = useState<{ path: string; label: string; romsCount: number }[]>([]);
@@ -343,6 +332,18 @@ export const KioskArcadeView: React.FC<KioskArcadeViewProps> = ({
     playFavorite,
     playDice,
   } = useAudio(soundEnabled, soundVolume);
+
+  // Bascule de la barre latérale de la borne (hamburger, Ctrl+B, L3 manette)
+  const handleToggleKioskSidebar = useCallback(() => {
+    playSelect();
+    setKioskSidebarOpen((prev) => !prev);
+  }, [playSelect]);
+
+  // Filtre Favoris de la borne (ancien bouton de l'en-tête, même logique)
+  const handleToggleKioskFavorites = useCallback(() => {
+    playSelect();
+    setKioskFavoritesOnly((prev) => !prev);
+  }, [playSelect]);
 
   // Détection continue des clés USB branchées (toutes les 4 secondes)
   useEffect(() => {
@@ -820,6 +821,12 @@ export const KioskArcadeView: React.FC<KioskArcadeViewProps> = ({
       onRandom: () => {
         handleRandomPickInKiosk();
       },
+      onToggleSidebar: () => {
+        // L3 (clic du stick gauche) : barre latérale rétractable de la
+        // borne — même geste que la barre de la vue standard.
+        if (exhibitionSystem || exhibitionCompany) return;
+        handleToggleKioskSidebar();
+      },
     },
     true
   );
@@ -827,7 +834,13 @@ export const KioskArcadeView: React.FC<KioskArcadeViewProps> = ({
   // Raccourcis clavier (Flèches, Entrée, Échap, Espace, M pour Musée, R pour Hasard, C pour CRT)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowUp') {
+      if (e.ctrlKey && e.key.toLowerCase() === 'b') {
+        // Ctrl+B : barre latérale rétractable de la borne (même geste que
+        // la vue standard ; le raccourci global d'App ne fait rien de
+        // Ctrl+B en mode kiosque, il laisse la borne répondre).
+        e.preventDefault();
+        handleToggleKioskSidebar();
+      } else if (e.key === 'ArrowUp') {
         if (exhibitionSystem || exhibitionCompany) return;
         playMove();
         if (step === 'games') {
@@ -992,10 +1005,11 @@ export const KioskArcadeView: React.FC<KioskArcadeViewProps> = ({
     playFavorite,
     gameViewMode,
     handleCycleGameViewMode,
+    handleToggleKioskSidebar,
   ]);
 
   return (
-    <div className="flex-1 min-h-0 w-full h-full flex flex-col bg-[#06080d] text-slate-100 select-none overflow-hidden relative">
+    <div className="flex-1 min-h-0 w-full h-full flex flex-row bg-[#06080d] text-slate-100 select-none overflow-hidden relative">
       <div className="kiosk-animated-background absolute inset-0 z-0 pointer-events-none" />
       {/* Texture CRT & Scanlines Arcade (activées uniquement si l'option CRT est active) */}
       {crtEnabled && (
@@ -1005,331 +1019,49 @@ export const KioskArcadeView: React.FC<KioskArcadeViewProps> = ({
         </>
       )}
 
-      {/* MARQUEE HEADER ARCADE AVEC FIL D'ARIANE (BREADCRUMB) */}
-      <header className="h-16 sm:h-20 bg-gradient-to-b from-retro-900 via-retro-900/90 to-transparent px-3 sm:px-6 py-2 flex items-center justify-between border-b border-slate-800/80 z-30 shrink-0 gap-2 overflow-x-auto no-scrollbar">
-        {/* Logo & Fil d'Ariane cliquable */}
-        <div className="flex items-center space-x-2 sm:space-x-3 shrink-0 min-w-0">
-          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-retro-pink via-retro-purple to-retro-accent flex items-center justify-center shadow-neon animate-pulse shrink-0">
-            <Flame className="w-4 h-4 sm:w-6 sm:h-6 text-white" />
-          </div>
+      {/* BARRE LATÉRALE GAUCHE RÉTRACTABLE DE LA BORNE : elle remplace
+          l'ancien en-tête du haut. Tous ses éléments y ont migré (fil
+          d'Ariane, Crédits, Hasard, Favoris, sélecteur de vue, boutons
+          ronds des widgets, Retour, Projecteur, Aide PDF, Administration),
+          mêmes actions et mêmes infobulles. Fermée = liseré fin avec
+          hamburger ; ouverte = panneau complet. État de session propre à
+          la borne, fermée à chaque entrée (voir kioskSidebarOpen). */}
+      <KioskSidebar
+        open={kioskSidebarOpen}
+        onToggle={handleToggleKioskSidebar}
+        step={step}
+        companyLabel={selectedCompany ? companyDisplayName(selectedCompany, category).toUpperCase() : null}
+        systemLabel={selectedSystem ? selectedSystem.name.toUpperCase() : null}
+        onBackToCompanies={handleBackToCompanies}
+        onBreadcrumbCompany={step === 'games' ? handleBackToConsoles : undefined}
+        onBackToConsoles={handleBackToConsoles}
+        onCoin={isWidgetOn('credits') ? () => playCoin() : undefined}
+        onRandom={isWidgetOn('random') ? handleRandomPickInKiosk : undefined}
+        showFavorites={step === 'games'}
+        favoritesOnly={kioskFavoritesOnly}
+        onToggleFavorites={handleToggleKioskFavorites}
+        showViewModes={step === 'games'}
+        gameViewMode={gameViewMode}
+        onSetGameViewMode={handleSetGameViewMode}
+        onOpenJukebox={onOpenJukebox && isWidgetOn('music') ? onOpenJukebox : undefined}
+        onOpenAchievements={onOpenAchievements && isWidgetOn('achievements') ? onOpenAchievements : undefined}
+        onOpenTournament={onOpenTournament && isWidgetOn('tournament') ? onOpenTournament : undefined}
+        onOpenManuals={onOpenManuals && isWidgetOn('manuals') ? onOpenManuals : undefined}
+        onOpenShaderProfiles={onOpenShaderProfiles && isWidgetOn('shaders') ? onOpenShaderProfiles : undefined}
+        onOpenSpeedrun={onOpenSpeedrun && isWidgetOn('speedrun') ? onOpenSpeedrun : undefined}
+        crtEnabled={crtEnabled}
+        onToggleCrt={onToggleCrt}
+        onOpenThemeStudio={onOpenThemeStudio}
+        isCompactFit={isCompactFit}
+        onEnterKioskFit={onEnterKiosk ? () => { playSelect(); setIsCompactFit(true); onEnterKiosk(); } : undefined}
+        onOpenProjectorModal={onOpenProjectorModal}
+        onOpenUserManualPdf={onOpenUserManualPdf}
+        onUnlockAdmin={onUnlockAdmin}
+      />
 
-          <div className="flex items-center space-x-1.5 sm:space-x-2 text-xs sm:text-sm font-black truncate max-w-[130px] xs:max-w-[200px] sm:max-w-none">
-            <span
-              onClick={handleBackToCompanies}
-              className={`flex items-center space-x-1 transition ${
-                step === 'companies'
-                  ? 'text-retro-accent drop-shadow-[0_0_8px_#00f2fe]'
-                  : 'text-slate-400 hover:text-white cursor-pointer'
-              }`}
-            >
-              <Landmark className="w-3.5 h-3.5 shrink-0" />
-              <span>FIRMES</span>
-            </span>
-
-            {selectedCompany && (
-              <>
-                <span className="text-slate-600 font-bold">❯</span>
-                <span
-                  onClick={step === 'games' ? handleBackToConsoles : undefined}
-                  className={`flex items-center space-x-1 transition truncate ${
-                    step === 'consoles'
-                      ? 'text-retro-accent drop-shadow-[0_0_8px_#00f2fe]'
-                      : 'text-slate-400 hover:text-white cursor-pointer'
-                  }`}
-                >
-                  <Gamepad2 className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{companyDisplayName(selectedCompany, category).toUpperCase()}</span>
-                </span>
-              </>
-            )}
-
-            {selectedSystem && (
-              <>
-                <span className="text-slate-600 font-bold">❯</span>
-                <span className="text-retro-pink font-black drop-shadow-[0_0_8px_#ff007f] flex items-center space-x-1 truncate">
-                  <Tv className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{selectedSystem.name.toUpperCase()}</span>
-                </span>
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* Boutons d'Action & Déverrouillage Admin */}
-        <div className="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
-          {/* Monnayeur Arcade Interactif (widget désactivable) */}
-          {isWidgetOn('credits') && (
-          <button
-            onClick={() => playCoin()}
-            className="hidden lg:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-mono font-bold transition shadow-sm"
-            title="Insérer une pièce / Insert Coin"
-          >
-            <span>🪙</span>
-            <span>CRÉDITS: 99</span>
-          </button>
-          )}
-
-          {/* Bouton Jeu au Hasard (widget désactivable) */}
-          {isWidgetOn('random') && (
-          <button
-            onClick={handleRandomPickInKiosk}
-            className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 text-xs font-bold transition shadow-sm hover:text-white"
-            title="Choisir un jeu au hasard (Touche R ou Select manette)"
-          >
-            <Dices className="w-3.5 h-3.5 text-purple-400" />
-            <span className="hidden xl:inline">Hasard</span>
-          </button>
-          )}
-
-          {/* Filtre Favoris uniquement en mode jeux */}
-          {step === 'games' && (
-            <button
-              onClick={() => {
-                playSelect();
-                setKioskFavoritesOnly((prev) => !prev);
-              }}
-              className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition ${
-                kioskFavoritesOnly
-                  ? 'bg-rose-500 text-white border-rose-400 shadow-neon-pink'
-                  : 'bg-slate-800/80 text-slate-300 border-slate-700 hover:text-white'
-              }`}
-              title="Afficher uniquement les favoris (Touche F)"
-            >
-              <Heart className={`w-3.5 h-3.5 ${kioskFavoritesOnly ? 'fill-current' : ''}`} />
-              <span className="hidden xl:inline">Favoris</span>
-            </button>
-          )}
-
-          {/* SÉLECTEUR DE VUE DES JEUX (Vitrine, Grille, Roue 3D, Liste) */}
-          {step === 'games' && (
-            <div className="flex items-center bg-slate-900/90 border border-slate-700/80 rounded-xl p-0.5 space-x-0.5 shadow-inner">
-              <button
-                onClick={() => handleSetGameViewMode('showcase')}
-                className={`px-2 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1 cursor-pointer ${
-                  gameViewMode === 'showcase'
-                    ? 'bg-retro-accent text-retro-900 shadow-neon font-black'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
-                }`}
-                title="Vue Vitrine / Héros 3D (Touche V)"
-              >
-                <Tv className="w-3.5 h-3.5" />
-                <span className="hidden lg:inline text-[11px]">Vitrine</span>
-              </button>
-              <button
-                onClick={() => handleSetGameViewMode('grid')}
-                className={`px-2 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1 cursor-pointer ${
-                  gameViewMode === 'grid'
-                    ? 'bg-retro-accent text-retro-900 shadow-neon font-black'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
-                }`}
-                title="Vue Grille / Mur de Jaquettes (Touche V)"
-              >
-                <LayoutGrid className="w-3.5 h-3.5" />
-                <span className="hidden lg:inline text-[11px]">Grille</span>
-              </button>
-              <button
-                onClick={() => handleSetGameViewMode('wheel')}
-                className={`px-2 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1 cursor-pointer ${
-                  gameViewMode === 'wheel'
-                    ? 'bg-retro-accent text-retro-900 shadow-neon font-black'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
-                }`}
-                title="Vue Roue 3D Arcade / Coverflow (Touche V)"
-              >
-                <Layers className="w-3.5 h-3.5" />
-                <span className="hidden lg:inline text-[11px]">Coverflow</span>
-              </button>
-              <button
-                onClick={() => handleSetGameViewMode('list')}
-                className={`px-2 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1 cursor-pointer ${
-                  gameViewMode === 'list'
-                    ? 'bg-retro-accent text-retro-900 shadow-neon font-black'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
-                }`}
-                title="Vue Liste Détaillée / Split View (Touche V)"
-              >
-                <List className="w-3.5 h-3.5" />
-                <span className="hidden lg:inline text-[11px]">Liste</span>
-              </button>
-            </div>
-          )}
-
-          {/* Jukebox Chiptune (widget désactivable) */}
-          {onOpenJukebox && isWidgetOn('music') && (
-            <button
-              onClick={onOpenJukebox}
-              className="p-1.5 rounded-xl border border-pink-500/40 bg-pink-950/40 text-pink-300 hover:bg-pink-900/60 transition shadow-sm"
-              title="Jukebox Chiptune 8/16-Bit"
-            >
-              <Disc3 className="w-3.5 h-3.5" />
-            </button>
-          )}
-
-          {/* Succès Rétro (widget désactivable) */}
-          {onOpenAchievements && isWidgetOn('achievements') && (
-            <button
-              onClick={onOpenAchievements}
-              className="p-1.5 rounded-xl border border-amber-500/40 bg-amber-950/40 text-amber-300 hover:bg-amber-900/60 transition shadow-sm"
-              title="RetroAchievements & Succès"
-            >
-              <Trophy className="w-3.5 h-3.5" />
-            </button>
-          )}
-
-          {/* Tournois Arcade (widget désactivable) */}
-          {onOpenTournament && isWidgetOn('tournament') && (
-            <button
-              onClick={onOpenTournament}
-              className="p-1.5 rounded-xl border border-orange-500/40 bg-orange-950/40 text-orange-300 hover:bg-orange-900/60 transition shadow-sm"
-              title="Tournois Arcade Multijoueur"
-            >
-              <Swords className="w-3.5 h-3.5" />
-            </button>
-          )}
-
-          {/* Manuels & Notices (widget désactivable) */}
-          {onOpenManuals && isWidgetOn('manuals') && (
-            <button
-              onClick={onOpenManuals}
-              className="p-1.5 rounded-xl border border-emerald-500/40 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/60 transition shadow-sm"
-              title="Manuels & Notices d'Époque"
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-            </button>
-          )}
-
-          {/* Profils Shaders Rétro (widget désactivable) */}
-          {onOpenShaderProfiles && isWidgetOn('shaders') && (
-            <button
-              onClick={onOpenShaderProfiles}
-              className="p-1.5 rounded-xl border border-cyan-500/40 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-900/60 transition shadow-sm"
-              title="Changer de profil Shader (Trinitron, DMG, 15kHz...)"
-            >
-              <Sliders className="w-3.5 h-3.5" />
-            </button>
-          )}
-
-          {/* Chronomètre Speedrun (widget désactivable) */}
-          {onOpenSpeedrun && isWidgetOn('speedrun') && (
-            <button
-              onClick={onOpenSpeedrun}
-              className="p-1.5 rounded-xl border border-amber-500/40 bg-amber-950/40 text-amber-300 hover:bg-amber-900/60 transition shadow-sm"
-              title="Chronomètre Speedrun Arcade"
-            >
-              <Timer className="w-3.5 h-3.5" />
-            </button>
-          )}
-
-          {/* Toggle CRT */}
-          {onToggleCrt && (
-            <button
-              onClick={onToggleCrt}
-              className={`p-1.5 rounded-xl border transition ${
-                crtEnabled
-                  ? 'bg-retro-accent/20 border-retro-accent/60 text-retro-accent shadow-[0_0_10px_rgba(0,242,254,0.3)]'
-                  : 'bg-slate-800/80 text-slate-400 border-slate-700 hover:text-white'
-              }`}
-              title="Activer / Désactiver le filtre d'écran CRT Rétro (Touche C)"
-            >
-              <Tv className="w-3.5 h-3.5" />
-            </button>
-          )}
-
-          {/* Studio de Thèmes Personnalisés */}
-          {onOpenThemeStudio && (
-            <button
-              onClick={onOpenThemeStudio}
-              className="p-1.5 rounded-xl border border-purple-500/40 bg-purple-950/40 text-purple-300 hover:bg-purple-900/60 transition shadow-sm cursor-pointer"
-              title="Studio & Éditeur de Thème Personnalisé (Couleurs, Bezels, Shaders, JSON)"
-            >
-              <Palette className="w-3.5 h-3.5" />
-            </button>
-          )}
-
-          {/* Bouton d'ENTRÉE en mode Kiosque (décision de l'utilisateur : « le
-              bouton plein écran, je veux qu'il soit kiosk »). Ce bouton ⤢ ne
-              bascule plus un simple plein écran : il déclenche l'entrée
-              kiosque complète d'App (handleEnterKiosk : état kiosque,
-              verrouillage, et plein écran via la commande Rust set_kiosk_mode
-              si le réglage kioskFullscreen est actif) et passe l'affichage en
-              mode ajusté. La sortie du mode kiosque reste assurée par les
-              moyens existants (déverrouillage Admin / code PIN). */}
-          {onEnterKiosk && (
-            <button
-              onClick={() => {
-                playSelect();
-                setIsCompactFit(true);
-                onEnterKiosk();
-              }}
-              className={`p-1.5 rounded-xl border transition ${
-                isCompactFit
-                  ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.3)]'
-                  : 'bg-slate-800/80 text-slate-400 border-slate-700 hover:text-white'
-              }`}
-              title="Entrer en mode Kiosque (plein écran + affichage ajusté, verrouillage)"
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-            </button>
-          )}
-
-          {step === 'consoles' && (
-            <button
-              onClick={handleBackToCompanies}
-              className="flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs font-bold border border-slate-700 transition"
-              title="Retourner à la liste des firmes (Touche B / Échap)"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span className="hidden xs:inline">Firmes</span>
-            </button>
-          )}
-
-          {step === 'games' && (
-            <button
-              onClick={handleBackToConsoles}
-              className="flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs font-bold border border-slate-700 transition"
-              title="Retourner aux consoles de cette firme (Touche B / Échap)"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span className="hidden xs:inline">Consoles</span>
-            </button>
-          )}
-
-
-
-
-          {onOpenProjectorModal && (
-            <button
-              onClick={onOpenProjectorModal}
-              className="flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-cyan-950/80 hover:bg-cyan-900 text-cyan-300 text-xs font-bold border border-cyan-500/40 transition shadow-sm"
-              title="Projeter le Kiosque sur un 2ème écran / Rétroprojecteur"
-            >
-              <Projector className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
-              <span className="hidden xl:inline">Projecteur</span>
-            </button>
-          )}
-
-          {onOpenUserManualPdf && (
-            <button
-              onClick={onOpenUserManualPdf}
-              className="flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 text-xs font-bold border border-emerald-500/40 transition shadow-sm"
-              title="Manuel Utilisateur Illustré & Guide Complet (Exportable en PDF / Touche F1)"
-            >
-              <BookOpen className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="hidden xl:inline">Aide PDF</span>
-              <span className="hidden sm:inline px-1 py-0.2 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-mono">F1</span>
-            </button>
-          )}
-
-          <button
-            onClick={onUnlockAdmin}
-            className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-cyan-500/20 text-slate-300 hover:text-cyan-300 text-xs font-bold border border-slate-700 hover:border-cyan-500/50 transition shadow-lg shrink-0 cursor-pointer active:scale-95"
-            title="Ouvrir le Centre d'Administration complet"
-          >
-            <Settings className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-            <span>Administration</span>
-          </button>
-        </div>
-      </header>
+      {/* COLONNE PRINCIPALE : bannières, niveaux de la borne et barre
+          d'aide du bas (qui reste en bas, ce n'est pas le menu). */}
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col relative">
 
       {/* BANNIÈRE PLUG & PLAY CLÉ USB DÉTECTÉE */}
       {detectedUsbDrives.length > 0 && (
@@ -1946,6 +1678,7 @@ export const KioskArcadeView: React.FC<KioskArcadeViewProps> = ({
           />
         )}
       </React.Suspense>
+      </div>
     </div>
   );
 };

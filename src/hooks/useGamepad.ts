@@ -206,7 +206,8 @@ export function useGamepad(handlers: GamepadHandlers, enabled = true) {
         // Select / R3 pour jeu au hasard
         trigger('onRandom', !!(gp.buttons[8]?.pressed || gp.buttons[11]?.pressed));
 
-        // L3 (clic du stick gauche) : barre latérale rétractable (vue standard)
+        // L3 (clic du stick gauche) : barre latérale rétractable
+        // (vue standard et borne — chaque vue branche son propre état)
         trigger('onToggleSidebar', !!gp.buttons[10]?.pressed);
       }
 
