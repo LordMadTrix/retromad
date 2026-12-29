@@ -17,6 +17,7 @@ use regex::Regex;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State, WebviewWindow};
@@ -61,6 +62,9 @@ pub struct AppState {
     pub phone_gamepad: Arc<PhoneGamepadManager>,
     pub roms_watcher: Mutex<RomsWatcherHandle>,
     pub preferred_capture_source_id: Mutex<Option<String>>,
+    /// Demande d'annulation du scraping global en cours (bouton Annuler
+    /// de la modale de progression). Remis à faux au départ de chaque lot.
+    pub scrape_cancel: Arc<AtomicBool>,
 }
 
 impl AppState {
@@ -690,11 +694,22 @@ pub async fn scrape_game_with_title(
     Ok(updated)
 }
 
+/// Annulation du scraping global en cours : positionne le drapeau que la
+/// boucle de `scrape_all` consulte entre chaque jeu. Le lot s'arrête
+/// proprement, sauvegarde ce qui a déjà été récupéré et renvoie un bilan
+/// partiel marqué `cancelled`.
+#[tauri::command]
+pub fn cancel_scrape_all(state: State<'_, AppState>) -> Result<(), String> {
+    state.scrape_cancel.store(true, Ordering::SeqCst);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn scrape_all(
     app: AppHandle,
     state: State<'_, AppState>,
-) -> Result<Vec<Game>, String> {
+) -> Result<ScrapeAllResult, String> {
+    state.scrape_cancel.store(false, Ordering::SeqCst);
     let games = state.storage.get_games();
     let settings = state.storage.get_settings();
     let total = games.len();
@@ -702,8 +717,19 @@ pub async fn scrape_all(
     let mut found = 0usize;
     let mut not_found = 0usize;
     let mut skipped = 0usize;
+    let mut cancelled = false;
 
-    for (idx, game) in games.into_iter().enumerate() {
+    let mut iter = games.into_iter().enumerate();
+    while let Some((idx, game)) = iter.next() {
+        // Annulation demandée par l'utilisateur : on garde le jeu courant
+        // et tous les suivants tels quels, le bilan sera partiel.
+        if state.scrape_cancel.load(Ordering::SeqCst) {
+            cancelled = true;
+            updated_games.push(game);
+            updated_games.extend(iter.map(|(_, g)| g));
+            break;
+        }
+
         let _ = app.emit(
             "scrape-progress",
             ScrapeProgressPayload {
@@ -723,8 +749,34 @@ pub async fn scrape_all(
             .media_dir
             .join("boxarts")
             .join(format!("{}.png", game.id));
-        let had_local_before = local_boxart.is_file();
-        let prev_boxart = game.media.boxart2d.clone();
+
+        // Reprise polie : un jeu qui possède DÉJÀ sa jaquette en fichier
+        // local n'a pas besoin d'un nouveau passage réseau — il est compté
+        // « déjà en local » et le lot passe au suivant. (Le scraping
+        // unitaire reste disponible pour forcer un passage complet.)
+        if local_boxart.is_file() {
+            skipped += 1;
+            let current_boxart_url = game
+                .media
+                .boxart2d
+                .clone()
+                .or_else(|| Some(format!("media/boxarts/{}.png", game.id)));
+            let _ = app.emit(
+                "scrape-progress",
+                ScrapeProgressPayload {
+                    total,
+                    current: idx + 1,
+                    current_game_title: game.clean_title.clone(),
+                    system_id: Some(game.system_id.clone()),
+                    found,
+                    not_found,
+                    skipped,
+                    current_boxart_url,
+                },
+            );
+            updated_games.push(game);
+            continue;
+        }
 
         let updated = state
             .scraper
@@ -732,28 +784,27 @@ pub async fn scrape_all(
             .await;
 
         let has_local_now = local_boxart.is_file();
-        let current_boxart_url = if has_local_now && !had_local_before {
+        // Une référence non distante (chemin local) vaut jaquette locale,
+        // même si le fichier n'est pas le nom canonique <id>.png.
+        let is_local_ref = updated
+            .media
+            .boxart2d
+            .as_deref()
+            .map(|v| !v.starts_with("http://") && !v.starts_with("https://"))
+            .unwrap_or(false);
+        let current_boxart_url = if has_local_now || is_local_ref {
             found += 1;
             updated
                 .media
                 .boxart2d
                 .clone()
                 .or_else(|| Some(format!("media/boxarts/{}.png", updated.id)))
-        } else if has_local_now && had_local_before {
-            skipped += 1;
-            updated
-                .media
-                .boxart2d
-                .clone()
-                .or(prev_boxart)
-                .or_else(|| Some(format!("media/boxarts/{}.png", updated.id)))
-        } else if updated.media.boxart2d.is_some() && updated.media.boxart2d != prev_boxart {
-            found += 1;
-            updated.media.boxart2d.clone()
-        } else if prev_boxart.is_some() {
-            skipped += 1;
-            prev_boxart
         } else {
+            // Pas de jaquette LOCALE au bout du passage : sans résultat
+            // pour ce lot. L'ancien code comptait « déjà en local » les
+            // jeux dont l'URL devinée (morte) venait d'être élaguée —
+            // bilan gonflé, corrigé le 2026-12-29 : le compteur « déjà
+            // en local » est réservé au chemin rapide ci-dessus.
             not_found += 1;
             None
         };
@@ -773,10 +824,21 @@ pub async fn scrape_all(
         );
 
         updated_games.push(updated);
+
+        // Rythme raisonnable envers les sources (Libretro) : courte pause
+        // entre deux jeux réellement scrapés via le réseau.
+        tokio::time::sleep(Duration::from_millis(200)).await;
     }
 
     state.storage.save_games(&updated_games);
-    Ok(updated_games)
+    Ok(ScrapeAllResult {
+        games: updated_games,
+        cancelled,
+        found,
+        not_found,
+        skipped,
+        processed: found + not_found + skipped,
+    })
 }
 
 // ─── BIOS, Émulateurs & Lancement ───────────────────────────────────────

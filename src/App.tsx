@@ -355,6 +355,8 @@ export const App: React.FC = () => {
     current: number;
     currentGameTitle: string;
     isComplete: boolean;
+    cancelled: boolean;
+    cancelling: boolean;
     found: number;
     notFound: number;
     skipped: number;
@@ -365,6 +367,8 @@ export const App: React.FC = () => {
     current: 0,
     currentGameTitle: '',
     isComplete: false,
+    cancelled: false,
+    cancelling: false,
     found: 0,
     notFound: 0,
     skipped: 0,
@@ -805,17 +809,34 @@ export const App: React.FC = () => {
     showNotification(newCrt ? 'Filtre CRT Scanlines & Phosphore activé 📺' : 'Filtre CRT désactivé 🖥️', 'info');
   }, [playSelect, settings.crtEffect, showNotification]);
 
-  // Raccourci clavier de déverrouillage (Ctrl+Shift+A ou F12) + F1 pour le Guide PDF + Ctrl+K recherche
+  // Raccourcis clavier globaux : F1 = Guide PDF, F11 = Mode Kiosque
+  // (promis par le manuel), F12 / Ctrl+Shift+A = Administration (bascule
+  // ouvrir/fermer), Ctrl+K / Ctrl+F = recherche.
   useEffect(() => {
     const handleKeyShortcut = (e: KeyboardEvent) => {
       if (e.key === 'F1') {
         e.preventDefault();
         playSelect();
         setIsUserManualPdfOpen(true);
+      } else if (e.key === 'F11') {
+        // F11 : promis par le manuel (« Basculer en Plein Écran ») mais
+        // absent du code — corrigé le 2026-12-29. Hors kiosque : même
+        // action que le bouton « Mode Kiosque » de la barre du haut.
+        // En kiosque : ouvre la sortie prévue (déverrouillage par PIN).
+        e.preventDefault();
+        if (isKioskMode) {
+          playSelect();
+          setIsPinModalOpen(true);
+        } else {
+          void handleEnterKiosk();
+        }
       } else if ((e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'a') || e.key === 'F12') {
+        // F12 BASCULE l'Administration (avant : il ne faisait que
+        // l'ouvrir, impossible de la refermer au clavier — corrigé le
+        // 2026-12-29, même sémantique que le bouton Menu de la manette).
         e.preventDefault();
         playSelect();
-        setIsSettingsOpen(true);
+        setIsSettingsOpen((prev) => !prev);
       } else if ((e.ctrlKey && (e.key === 'k' || e.key === 'K')) || (e.ctrlKey && (e.key === 'f' || e.key === 'F'))) {
         e.preventDefault();
         playSelect();
@@ -827,7 +848,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', handleKeyShortcut);
     return () => window.removeEventListener('keydown', handleKeyShortcut);
-  }, [isKioskMode, playSelect, handleToggleCrt]);
+  }, [isKioskMode, playSelect, handleToggleCrt, settings.kioskFullscreen, currentTab]);
 
 
 
@@ -917,7 +938,11 @@ export const App: React.FC = () => {
 
   // Actions utilisateur
   const handleScanRoms = async (): Promise<void> => {
-    if (isKioskMode) return;
+    // Pas de garde « mode kiosque » silencieuse ici : ce handler n'est
+    // joignable que depuis l'Administration ou la navigation standard.
+    // L'ancien `if (isKioskMode) return;` rendait le bouton mort sans
+    // aucun message quand l'Admin était ouvert depuis la vue kiosque
+    // (état kiosque actif au démarrage) — bug corrigé le 2026-12-29.
     playSelect();
     setIsScanning(false);
     setIsRomScannerOpen(true);
@@ -957,7 +982,13 @@ export const App: React.FC = () => {
   };
 
   const handleStartScrapeBatch = async () => {
-    if (isKioskMode) return;
+    // Pas de garde « mode kiosque » silencieuse : ce handler n'est
+    // joignable que depuis l'Administration (F12 / bouton Admin) ou la
+    // navigation standard. L'ancien `if (isKioskMode) return;` rendait
+    // le bouton « Scraper Tout le Catalogue » totalement mort, sans
+    // aucun message, quand l'Admin était ouvert depuis la vue kiosque
+    // (l'état kiosque est actif à chaque démarrage) — bug signalé par
+    // l'utilisateur et corrigé le 2026-12-29.
     playSelect();
 
     if (games.length === 0) {
@@ -971,6 +1002,8 @@ export const App: React.FC = () => {
       current: 0,
       currentGameTitle: 'Initialisation du scraper…',
       isComplete: false,
+      cancelled: false,
+      cancelling: false,
       found: 0,
       notFound: 0,
       skipped: 0,
@@ -994,18 +1027,47 @@ export const App: React.FC = () => {
           }));
         });
 
-        const updated = await window.api.scrapeAll();
+        const result = await window.api.scrapeAll();
         if (typeof unsubProgress === 'function') unsubProgress();
 
-        setGames(updated);
-        setScrapeState((prev) => ({ ...prev, isComplete: true, current: prev.total }));
-        showNotification(`Scraping terminé ! ${updated.filter(g => g.media?.boxart2d).length} jaquettes récupérées.`, 'success');
+        setGames(result.games);
+        setScrapeState((prev) => ({
+          ...prev,
+          isComplete: true,
+          cancelled: result.cancelled,
+          cancelling: false,
+          current: result.processed,
+          found: result.found,
+          notFound: result.notFound,
+          skipped: result.skipped,
+        }));
+        // Bilan honnête : compteurs réels du lot (nouvelles jaquettes
+        // locales / déjà en local / sans résultat), jamais un recomptage
+        // de présences d'URL.
+        if (result.cancelled) {
+          showNotification(
+            `Scraping annulé : ${result.processed}/${result.games.length} jeu(x) traités — ${result.found} nouvelle(s) jaquette(s) locale(s), ${result.skipped} déjà en local, ${result.notFound} sans résultat. Les jaquettes déjà récupérées sont conservées.`,
+            'info'
+          );
+        } else {
+          showNotification(
+            `Scraping terminé : ${result.found} nouvelle(s) jaquette(s) locale(s), ${result.skipped} déjà en local, ${result.notFound} sans résultat.`,
+            result.found > 0 ? 'success' : 'info'
+          );
+        }
       } else {
         // ── Mode web pur sans API (fallback démo) ──
         const { scrapeAllGamesWeb } = await import('./services/scraper');
+        let lastStats = { found: 0, notFound: 0, skipped: 0, done: 0 };
         const results = await scrapeAllGamesWeb(
           games,
           (stats) => {
+            lastStats = {
+              found: stats.found,
+              notFound: stats.notFound,
+              skipped: stats.skipped,
+              done: stats.done,
+            };
             setScrapeState((prev) => ({
               ...prev,
               current: stats.done,
@@ -1020,12 +1082,29 @@ export const App: React.FC = () => {
         );
         setGames(results);
         setScrapeState((prev) => ({ ...prev, isComplete: true, current: prev.total }));
-        showNotification(`Scraping terminé ! ${results.filter(g => g.media?.boxart2d).length} jaquettes récupérées.`, 'success');
+        showNotification(
+          `Scraping terminé : ${lastStats.found} jaquette(s) récupérée(s), ${lastStats.skipped} déjà scrapé(s), ${lastStats.notFound} sans résultat.`,
+          lastStats.found > 0 ? 'success' : 'info'
+        );
       }
     } catch (err) {
+      // Échec global : message clair et fermeture de la modale de suivi
+      // (jamais un spinner éternel ni un silence).
+      setScrapeState((prev) => ({ ...prev, isOpen: false, cancelling: false }));
       showNotification(`Erreur lors du scraping : ${errorMessage(err)}`, 'error');
     } finally {
       setIsScrapingBatch(false);
+    }
+  };
+
+  const handleCancelScrapeBatch = async () => {
+    if (!window.api) return;
+    setScrapeState((prev) => ({ ...prev, cancelling: true }));
+    try {
+      await window.api.cancelScrapeAll();
+    } catch {
+      // Annulation « au mieux » : le lot en cours consulte le drapeau
+      // entre chaque jeu et s'arrêtera de lui-même.
     }
   };
 
@@ -2079,11 +2158,14 @@ export const App: React.FC = () => {
         current={scrapeState.current}
         currentGameTitle={scrapeState.currentGameTitle}
         isComplete={scrapeState.isComplete}
+        cancelled={scrapeState.cancelled}
+        cancelling={scrapeState.cancelling}
         found={scrapeState.found}
         notFound={scrapeState.notFound}
         skipped={scrapeState.skipped}
         currentBoxartUrl={scrapeState.currentBoxartUrl}
         onClose={() => setScrapeState((prev) => ({ ...prev, isOpen: false }))}
+        onCancel={handleCancelScrapeBatch}
       />
 
       {/* Modale de Choix des Titres Similaires (en cas de jeu non trouvé ou correction) */}

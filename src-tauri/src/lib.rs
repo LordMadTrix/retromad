@@ -21,6 +21,7 @@ use scanner::{scan_and_merge_roms, scan_directory, RomsWatcherHandle};
 use scraper::ScraperService;
 use std::collections::HashSet;
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use storage::StorageService;
 use tauri::Manager;
@@ -84,6 +85,7 @@ pub fn run() {
         phone_gamepad: Arc::new(PhoneGamepadManager::new()),
         roms_watcher: Mutex::new(RomsWatcherHandle::empty()),
         preferred_capture_source_id: Mutex::new(None),
+        scrape_cancel: Arc::new(AtomicBool::new(false)),
     };
 
     tauri::Builder::default()
@@ -175,6 +177,7 @@ pub fn run() {
             commands::search_scrape_candidates,
             commands::scrape_game_with_title,
             commands::scrape_all,
+            commands::cancel_scrape_all,
             commands::check_bios,
             commands::launch_game,
             commands::read_rom_file,

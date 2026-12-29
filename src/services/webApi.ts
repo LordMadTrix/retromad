@@ -16,6 +16,7 @@ import {
   filterOutDeletedGames,
 } from './romStorage';
 import { scanPublicRomsManifest } from './romScanner';
+import type { ScrapeAllResult } from './tauriApi';
 
 // Chargement paresseux (code-split) du catalogue patrimonial en mode Web uniquement :
 // en mode natif Rust (Tauri), ces 425 Ko ne sont jamais téléchargés ni parsés dans le chunk principal JS.
@@ -401,6 +402,7 @@ export interface WebScrapeProgress {
 }
 
 export function createWebApi() {
+  let webScrapeController: AbortController | null = null;
   const scanListeners = new Set<(data: { count: number; file: string }) => void>();
   const scrapeListeners = new Set<(data: WebScrapeProgress) => void>();
   const extensionListeners = new Set<(data: ExtensionProgress) => void>();
@@ -560,13 +562,21 @@ export function createWebApi() {
     },
 
 
-    scrapeAll: async (): Promise<Game[]> => {
+    scrapeAll: async (): Promise<ScrapeAllResult> => {
       const { scrapeAllGamesWeb } = await import('./scraper');
       const current = loadGames();
       const controller = new AbortController();
+      webScrapeController = controller;
+      let lastStats = { found: 0, notFound: 0, skipped: 0, done: 0 };
       const results = await scrapeAllGamesWeb(
         current,
         (stats) => {
+          lastStats = {
+            found: stats.found,
+            notFound: stats.notFound,
+            skipped: stats.skipped,
+            done: stats.done,
+          };
           scrapeListeners.forEach((fn) =>
             fn({
               total: stats.total,
@@ -582,7 +592,19 @@ export function createWebApi() {
         controller.signal
       );
       saveGames(results);
-      return results;
+      webScrapeController = null;
+      return {
+        games: results,
+        cancelled: controller.signal.aborted,
+        found: lastStats.found,
+        notFound: lastStats.notFound,
+        skipped: lastStats.skipped,
+        processed: lastStats.done,
+      };
+    },
+
+    cancelScrapeAll: async (): Promise<void> => {
+      webScrapeController?.abort();
     },
 
     onScrapeProgress: (callback: (data: WebScrapeProgress) => void) => {

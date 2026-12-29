@@ -20,6 +20,21 @@ import {
   System,
 } from '../types';
 
+/** Bilan complet renvoyé par la commande Rust `scrape_all`. */
+export interface ScrapeAllResult {
+  games: Game[];
+  /** Vrai si l'utilisateur a annulé : bilan partiel, jeux traités conservés. */
+  cancelled: boolean;
+  /** Jeux ayant gagné une jaquette locale pendant ce lot. */
+  found: number;
+  /** Jeux sans aucun résultat. */
+  notFound: number;
+  /** Jeux déjà pourvus en local (sautés sans appel réseau). */
+  skipped: number;
+  /** Nombre de jeux réellement traités (found + notFound + skipped). */
+  processed: number;
+}
+
 interface TauriGlobal {
   core: {
     invoke: <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
@@ -181,7 +196,8 @@ export function createTauriApi() {
       invokeRust<ScrapeCandidate[]>('search_scrape_candidates', { game, query: query ?? null }),
     scrapeGameWithTitle: (game: Game, chosenTitle: string): Promise<Game> =>
       invokeRust<Game>('scrape_game_with_title', { game, chosenTitle }),
-    scrapeAll: (): Promise<Game[]> => invokeRust<Game[]>('scrape_all'),
+    scrapeAll: (): Promise<ScrapeAllResult> => invokeRust<ScrapeAllResult>('scrape_all'),
+    cancelScrapeAll: (): Promise<void> => invokeRust<void>('cancel_scrape_all'),
     onScrapeProgress: (
       callback: (data: {
         total: number;

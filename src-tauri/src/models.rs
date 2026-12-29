@@ -535,6 +535,24 @@ pub struct ScrapeProgressPayload {
     pub current_boxart_url: Option<String>,
 }
 
+/// Bilan complet renvoyé par `scrape_all` : la liste des jeux mise à jour
+/// ET les compteurs réels de la session (nouvelles jaquettes locales,
+/// déjà en local, sans résultat), pour que l'interface affiche un bilan
+/// honnête au lieu de recompter des présences d'URL.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScrapeAllResult {
+    pub games: Vec<Game>,
+    /// Vrai si l'utilisateur a annulé : `games` contient alors les jeux
+    /// déjà traités (mis à jour) suivis des jeux non traités (inchangés).
+    pub cancelled: bool,
+    pub found: usize,
+    pub not_found: usize,
+    pub skipped: usize,
+    /// Nombre de jeux réellement traités (found + not_found + skipped).
+    pub processed: usize,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GitHubUser {

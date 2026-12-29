@@ -27,6 +27,10 @@ interface ScraperModalProps {
   notFound?: number;
   skipped?: number;
   currentBoxartUrl?: string;
+  // Annulation du lot en cours
+  cancelled?: boolean;
+  cancelling?: boolean;
+  onCancel?: () => void;
 }
 
 /**
@@ -48,6 +52,9 @@ export const ScraperModal: React.FC<ScraperModalProps> = ({
   notFound = 0,
   skipped = 0,
   currentBoxartUrl,
+  cancelled = false,
+  cancelling = false,
+  onCancel,
 }) => {
   if (!isOpen) return null;
 
@@ -117,11 +124,15 @@ export const ScraperModal: React.FC<ScraperModalProps> = ({
             </div>
             <div>
               <h3 className="text-sm font-black text-white">
-                {isComplete ? '✨ Scraping terminé !' : 'Récupération automatique des médias'}
+                {isComplete
+                  ? cancelled
+                    ? 'Scraping interrompu'
+                    : '✨ Scraping terminé !'
+                  : 'Récupération automatique des médias'}
               </h3>
               <p className="text-[10px] text-slate-400">
                 {isComplete
-                  ? `${found} jaquette(s) récupérée(s) sur ${total} jeu(x)`
+                  ? `${found} jaquette(s) récupérée(s), ${skipped} déjà en local, ${notFound} sans résultat — ${processed} jeu(x) traité(s) sur ${total}`
                   : 'Libretro Thumbnails CDN + OpenVGDB — Détection automatique de région'
                 }
               </p>
@@ -236,20 +247,29 @@ export const ScraperModal: React.FC<ScraperModalProps> = ({
                   <span className="text-[10px] text-slate-500 uppercase tracking-wider block font-bold">
                     {isComplete ? 'Session terminée' : 'En cours de traitement :'}
                   </span>
-                  <span className="text-xs font-bold text-white block truncate mt-0.5">
+                  <span
+                    className={`text-xs font-bold text-white block mt-0.5 ${isComplete ? '' : 'truncate'}`}
+                  >
                     {isComplete
-                      ? 'Toutes les jaquettes ont été synchronisées !'
+                      ? cancelled
+                        ? `Interrompu après ${processed} jeu(x) — les jaquettes déjà récupérées sont conservées.`
+                        : notFound > 0
+                          ? `Terminé — ${notFound} jeu(x) sans jaquette trouvée (voir les compteurs ci-dessous).`
+                          : 'Terminé — chaque jeu traité a sa jaquette en local.'
                       : currentGameTitle || 'Initialisation…'
                     }
                   </span>
                 </div>
               </div>
 
-              {/* Stats */}
+              {/* Stats — chaque tuile affiche SON compteur : la tuile
+                  « Jaquettes trouvées » n'additionne plus les « déjà en
+                  local » (skipped), qui ont leur propre tuile — corrigé
+                  le 2026-12-29, en cohérence avec le bilan ci-dessus. */}
               <div className="grid grid-cols-2 gap-2">
                 <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 mb-1" />
-                  <span className="text-xl font-black text-emerald-300 block leading-none">{found + (skipped || 0)}</span>
+                  <span className="text-xl font-black text-emerald-300 block leading-none">{found}</span>
                   <span className="text-[10px] text-emerald-400/70">Jaquettes trouvées</span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/25">
@@ -327,17 +347,26 @@ export const ScraperModal: React.FC<ScraperModalProps> = ({
                 : `Sources : Libretro CDN · OpenVGDB · ScreenScraper`
               }
             </div>
-            <button
-              onClick={onClose}
-              disabled={!isComplete}
-              className={
-                isComplete
-                  ? 'retromad-btn-primary'
-                  : 'px-4 py-2 rounded-xl bg-slate-800/40 text-slate-600 text-xs font-semibold cursor-not-allowed border border-slate-700/40'
-              }
-            >
-              {isComplete ? '🎮 Explorer ma bibliothèque' : 'Scraping en cours…'}
-            </button>
+            {isComplete ? (
+              <button onClick={onClose} className="retromad-btn-primary">
+                🎮 Explorer ma bibliothèque
+              </button>
+            ) : onCancel ? (
+              <button
+                onClick={onCancel}
+                disabled={cancelling}
+                className="px-4 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs font-semibold border border-rose-500/40 transition disabled:opacity-50"
+              >
+                {cancelling ? 'Annulation en cours…' : 'Annuler le scraping'}
+              </button>
+            ) : (
+              <button
+                disabled
+                className="px-4 py-2 rounded-xl bg-slate-800/40 text-slate-600 text-xs font-semibold cursor-not-allowed border border-slate-700/40"
+              >
+                Scraping en cours…
+              </button>
+            )}
           </div>
         </div>
       </div>

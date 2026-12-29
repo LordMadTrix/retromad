@@ -74,8 +74,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // ── KPIs ──
   const totalSize = useMemo(() => games.reduce((a, g) => a + (g.size || 0), 0), [games]);
   const favorites = useMemo(() => games.filter((g) => g.favorite).length, [games]);
+  // « Jaquettes » = fichiers LOCAUX uniquement. L'ancien compteur
+  // acceptait n'importe quelle référence, y compris les URL distantes
+  // devinées par l'ancien scan (jamais vérifiées, souvent mortes) :
+  // le tableau de bord affichait « Scraping 100 % » alors que presque
+  // aucune jaquette n'était réellement récupérée — corrigé le
+  // 2026-12-29, en cohérence avec le scraping tout-local.
+  const isLocalMediaRef = (v?: string) =>
+    !!v && !v.startsWith('http://') && !v.startsWith('https://');
   const gamesWithBoxart = useMemo(
-    () => games.filter((g) => g.media?.boxart2d || g.media?.boxart3d || g.media?.wheel).length,
+    () =>
+      games.filter(
+        (g) =>
+          isLocalMediaRef(g.media?.boxart2d) ||
+          isLocalMediaRef(g.media?.boxart3d) ||
+          isLocalMediaRef(g.media?.wheel)
+      ).length,
     [games]
   );
   const scrapingRate = games.length > 0 ? Math.round((gamesWithBoxart / games.length) * 100) : 0;
@@ -125,7 +139,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     {
       label: 'Scraping',
       value: `${scrapingRate}%`,
-      sub: `${gamesWithBoxart} / ${games.length} jaquettes`,
+      sub: `${gamesWithBoxart} / ${games.length} jaquettes locales`,
       color: 'violet',
       icon: Globe,
       tab: 'scraper',
