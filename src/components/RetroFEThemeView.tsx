@@ -21,6 +21,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Company, Game, System } from '../types';
 import { formatTauriMediaUrl } from '../services/tauriApi';
+import { onGameSessionEnded } from '../utils/gameSession';
 import { mergeLayouts, parseLayout } from '../theme-engine/parser';
 import { ThemeLayout } from '../theme-engine/model';
 import { EngineItem, RenderNode, RuntimeHost, ThemeRuntime } from '../theme-engine/runtime';
@@ -1285,16 +1286,37 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
+  // Fin de session de jeu : TOUS les chemins de retour passent par ce
+  // point unique, pour qu'aucune branche n'oublie de lever l'état de
+  // lancement (animation onGameEnter du thème : voile plein écran +
+  // jaquette mise en avant).
+  // - Processus externe : la fenêtre reprend le focus quand
+  //   l'émulateur se ferme, ou redevient visible.
+  // - Échec de lancement ou lecteur intégré (modale dans la MÊME
+  //   fenêtre) : le focus ne quitte jamais la fenêtre, le focus seul ne
+  //   peut donc rien lever — c'est l'événement explicite émis par App
+  //   (utils/gameSession) qui termine la session. Sans lui, le voile
+  //   restait collé indéfiniment, menus vivants en dessous.
+  const endLaunchedGame = useCallback(() => {
+    if (!launchedRef.current) return;
+    launchedRef.current = false;
+    runtimeRef.current?.gameExit();
+  }, []);
+
   useEffect(() => {
-    const onFocus = () => {
-      if (launchedRef.current) {
-        launchedRef.current = false;
-        runtimeRef.current?.gameExit();
-      }
+    const onFocus = () => endLaunchedGame();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') endLaunchedGame();
     };
     window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
-  }, []);
+    document.addEventListener('visibilitychange', onVisibility);
+    const offSession = onGameSessionEnded(endLaunchedGame);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+      offSession();
+    };
+  }, [endLaunchedGame]);
 
   // Données rafraîchies (favori basculé, scan…) : reconstruire la collection.
   useEffect(() => {

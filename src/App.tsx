@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
-import { ChevronRight, X } from 'lucide-react';
+import { AlertTriangle, ChevronRight, X } from 'lucide-react';
 import { System, Company, Game, AppSettings, BiosStatus, EmulatorProfile, ScrapeCandidate } from './types';
 import { Navigation, NavTab } from './components/Navigation';
 import { SystemSelector } from './components/SystemSelector';
@@ -12,6 +12,8 @@ import { usePhoneGamepad } from './hooks/usePhoneGamepad';
 import { useAudio } from './hooks/useAudio';
 import { syncNewRoms } from './services/romScanner';
 import { scheduleChunkPreload } from './utils/chunkPreloader';
+import { notifyGameSessionEnded } from './utils/gameSession';
+import { raisonLisibleEchecLancement } from './utils/launchError';
 import type { CrtShaderProfileId } from './components/retro/RetroShaderProfilesModal';
 import {
   RetroAchievement,
@@ -325,6 +327,10 @@ export const App: React.FC = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   // Lecteur d'émulation web (navigateur, hors application bureau) : ROM jouée via EmulatorJS
   const [webEmulatorGame, setWebEmulatorGame] = useState<Game | null>(null);
+  // Échec de lancement externe : bandeau explicatif FERMABLE (la raison
+  // technique du backend est traduite en phrase lisible). Rendu sous le
+  // lecteur intégré : l'échec n'est plus jamais silencieux.
+  const [launchError, setLaunchError] = useState<{ gameTitle: string; reason: string } | null>(null);
 
   // Mode performance automatique : coupe les effets si la machine sature.
   // Les choix manuels de l'utilisateur (réglages) restent prioritaires : on
@@ -1359,13 +1365,29 @@ export const App: React.FC = () => {
         return;
       }
       // Aucun émulateur externe fonctionnel (ex. RetroArch non installé) :
-      // repli automatique sur le lecteur intégré EmulatorJS.
+      // l'échec devient VISIBLE (bandeau fermable, raison lisible) au lieu
+      // d'être avalé en silence, et le lecteur intégré prend le relais.
       console.warn('[RetroMad] Lancement externe échoué, repli émulateur intégré :', result.message);
-      showNotification(`${result.message} — bascule vers le lecteur intégré…`, 'info');
+      setLaunchError({
+        gameTitle: game.cleanTitle || game.title,
+        reason: raisonLisibleEchecLancement(result.message),
+      });
+      showNotification('Lancement externe impossible — bascule vers le lecteur intégré…', 'info');
       await launchWithIntegratedPlayer(game);
     } catch (err) {
       console.warn('[RetroMad] Erreur lancement externe, repli émulateur intégré :', err);
-      await launchWithIntegratedPlayer(game);
+      setLaunchError({
+        gameTitle: game.cleanTitle || game.title,
+        reason: raisonLisibleEchecLancement(err instanceof Error ? err.message : String(err)),
+      });
+      try {
+        await launchWithIntegratedPlayer(game);
+      } catch {
+        // Le repli lui-même a échoué avant l'ouverture du lecteur :
+        // aucune session n'existe, on le signale pour lever tout état
+        // de lancement résiduel (voile de la vue thème).
+        notifyGameSessionEnded();
+      }
     }
   };
 
@@ -2447,6 +2469,32 @@ export const App: React.FC = () => {
         </div>
       )}
 
+      {/* ÉCHEC DE LANCEMENT : bandeau clair et fermable, raison lisible.
+          z-[9000] : au-dessus de toutes les vues (thème z-40, panneaux)
+          mais SOUS le lecteur intégré (z-9999) — il attend donc la
+          fermeture du lecteur pour apparaître, sans gêner le jeu. */}
+      {launchError && (
+        <div className="fixed inset-x-0 top-5 z-[9000] flex justify-center px-4">
+          <div className="flex max-w-xl items-start gap-3 rounded-2xl border border-red-500/50 bg-red-950/95 px-4 py-3 shadow-2xl backdrop-blur-sm">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-300" />
+            <div className="min-w-0 flex-1 text-sm">
+              <p className="font-bold text-red-100">Le jeu n'a pas pu démarrer</p>
+              <p className="mt-0.5 text-red-200/90">
+                « {launchError.gameTitle} » — {launchError.reason}
+              </p>
+              <p className="mt-0.5 text-xs text-red-300/70">Le lecteur intégré a pris le relais pour ce jeu.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLaunchError(null)}
+              className="shrink-0 rounded-lg border border-red-400/40 bg-red-600/20 px-2.5 py-1.5 text-xs font-bold text-red-100 transition hover:bg-red-600/40"
+            >
+              Fermer
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Pied de page touches manette */}
       {!isKioskMode && <GamepadHint onOpenHotkeysGuide={() => setIsHotkeysGuideOpen(true)} />}
 
@@ -2811,7 +2859,16 @@ export const App: React.FC = () => {
       {/* SCANNER DE RÉPERTOIRE & AJOUT DE ROMS INTERACTIF */}
       {/* Lecteur d'émulation web (mode navigateur) */}
       {webEmulatorGame && (
-        <WebEmulatorModal game={webEmulatorGame} onClose={() => setWebEmulatorGame(null)} />
+        <WebEmulatorModal
+          game={webEmulatorGame}
+          onClose={() => {
+            setWebEmulatorGame(null);
+            // Session intégrée terminée : prévenir les vues qui
+            // attendent la fin de session (voile de lancement de la
+            // vue thème, levé par onGameExit).
+            notifyGameSessionEnded();
+          }}
+        />
       )}
 
       <RomScannerModal
