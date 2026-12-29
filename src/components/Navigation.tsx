@@ -4,6 +4,8 @@ import {
   Tv, Search, Flame, Bug, Video, Menu, ChevronLeft
 } from 'lucide-react';
 
+const APP_VERSION = (import.meta.env.VITE_APP_VERSION as string | undefined) ?? '';
+
 export type NavTab = 'games' | 'companies' | 'computing' | 'bios' | 'bugs' | 'captures' | 'settings';
 
 interface NavigationProps {
@@ -203,7 +205,7 @@ export const Navigation: React.FC<NavigationProps> = ({
       </nav>
 
       {/* ── BAS DE BARRE : Contrôles Audio Réduits ── */}
-      <div className="mt-auto p-2.5">
+      <div className="mt-auto sticky bottom-0 bg-slate-950 p-2.5 pb-1.5">
         <div className="flex items-center justify-center gap-0.5 bg-slate-900/60 p-0.5 rounded-lg border border-slate-800">
           {/* Effets Sonores FX */}
           <button
@@ -231,6 +233,11 @@ export const Navigation: React.FC<NavigationProps> = ({
             </button>
           )}
         </div>
+        {APP_VERSION && (
+          <div className="pt-1.5 text-center">
+            <span className="text-[9px] font-mono text-slate-600">RetroMad {APP_VERSION}</span>
+          </div>
+        )}
       </div>
     </aside>
   );

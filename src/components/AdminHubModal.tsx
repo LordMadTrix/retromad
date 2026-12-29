@@ -45,6 +45,7 @@ import { GameEditModal } from './GameEditModal';
 // Version du bundle : injectée par Vite (define) au moment du build — hash court
 // du commit git + date. Un bundle construit hors dépôt git affiche « build ? ».
 const APP_BUILD_HASH = (import.meta.env.VITE_APP_BUILD_HASH as string | undefined) ?? '';
+const APP_VERSION = (import.meta.env.VITE_APP_VERSION as string | undefined) ?? '';
 import { SystemEditModal } from './SystemEditModal';
 import { CompanyEditModal } from './CompanyEditModal';
 import { EmulatorEditModal } from './EmulatorEditModal';
@@ -1194,6 +1195,7 @@ export const AdminHubModal: React.FC<AdminHubModalProps> = ({
                 {/* Infos version en bas de sidebar */}
                 <div className="mt-auto px-4 pb-3 pt-2 border-t border-slate-800">
                   <span className="text-[9px] text-slate-600 block">RetroMad Admin</span>
+                  <span className="text-[9px] text-slate-500 font-mono block">Version {APP_VERSION}</span>
                   <span className="text-[9px] text-slate-700 font-mono">{games.length} jeux · {systems.length} sys</span>
                 </div>
               </aside>

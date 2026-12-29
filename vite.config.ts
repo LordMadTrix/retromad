@@ -84,6 +84,7 @@ export default defineConfig({
   // build. Permet de repérer immédiatement une instance sur un ancien bundle.
   define: {
     'import.meta.env.VITE_APP_BUILD_HASH': JSON.stringify(getGitHash()),
+    'import.meta.env.VITE_APP_VERSION': JSON.stringify(JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8')).version),
     'import.meta.env.VITE_APP_BUILD_DATE': JSON.stringify(new Date().toISOString()),
   },
   resolve: {

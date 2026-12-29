@@ -1,6 +1,6 @@
 {
   "name": "retromad",
-  "version": "1.2.0",
+  "version": "1.0.0",
   "description": "Frontend Retrogaming & Borne d'Arcade Natif Rust (Tauri v2) compatible Windows et Linux",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5173",

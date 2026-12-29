@@ -1,6 +1,6 @@
 [package]
 name = "retromad"
-version = "1.1.0"
+version = "1.0.0"
 description = "RetroMad - Frontend Retrogaming & Borne d'Arcade (Backend Natif Rust)"
 authors = ["RetroMad Team"]
 license = "MIT"
