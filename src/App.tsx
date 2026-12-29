@@ -1075,13 +1075,21 @@ export const App: React.FC = () => {
     setIsSingleScraping(true);
     showNotification(`Recherche des médias pour "${game.cleanTitle}"...`, 'info');
     try {
+      // Photographie AVANT : le succès ne doit être annoncé que si les
+      // médias ou les métadonnées ont RÉELLEMENT changé. L'ancien code
+      // regardait seulement si une jaquette « existait » — or le scan
+      // posait une URL devinée : l'appli annonçait « mis à jour » alors
+      // que rien n'avait changé (plainte de l'utilisateur sur pacman table).
+      const beforeMedia = JSON.stringify(game.media ?? {});
+      const beforeMeta = JSON.stringify(game.metadata ?? {});
       const updated = await window.api.scrapeGame(game);
       setGames((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
       if (selectedGame?.id === updated.id) {
         setSelectedGame(updated);
       }
 
-      // En cas de non trouvé : donner le choix avec des noms qui y ressemblent !
+      const mediaChanged = JSON.stringify(updated.media ?? {}) !== beforeMedia;
+      const metaChanged = JSON.stringify(updated.metadata ?? {}) !== beforeMeta;
       const hasMedia = !!(
         updated.media?.boxart2d ||
         updated.media?.boxart3d ||
@@ -1090,11 +1098,15 @@ export const App: React.FC = () => {
         updated.media?.titleScreen
       );
 
-      if (!hasMedia) {
-        showNotification(`Aucun média trouvé directement. Recherche de correspondances...`, 'info');
-        await handleOpenCandidateSearch(game);
-      } else {
+      if (mediaChanged && hasMedia) {
         showNotification(`Jaquette et données mises à jour !`, 'success');
+      } else if (metaChanged) {
+        showNotification(`Informations du jeu mises à jour !`, 'success');
+      } else {
+        // Rien de nouveau : le dire clairement et donner le choix avec
+        // des noms qui y ressemblent !
+        showNotification(`Aucun média trouvé pour "${game.cleanTitle}". Recherche de correspondances...`, 'info');
+        await handleOpenCandidateSearch(game);
       }
     } catch (err) {
       showNotification(`Erreur de scraping : ${errorMessage(err)}. Recherche de correspondances...`, 'info');

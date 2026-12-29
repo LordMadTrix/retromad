@@ -445,7 +445,7 @@ export const AdminHubModal: React.FC<AdminHubModalProps> = ({
     setHealthScrapingId(game.id);
     try {
       await onScrapeGame(game);
-      notify(`Jaquette de « ${game.cleanTitle || game.title} » récupérée !`);
+      notify(`Scraping terminé pour « ${game.cleanTitle || game.title} » (voir le message de résultat).`);
     } catch {
       notify(`Échec du scraping pour « ${game.cleanTitle || game.title} ».`);
     } finally {

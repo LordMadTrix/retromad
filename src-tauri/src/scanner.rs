@@ -263,31 +263,13 @@ where
                 let (cleaned_title, region) = clean_title(&entry_name);
                 let (md5, crc32) = get_file_hashes(&full_path);
 
-                let libretro_repo = inferred
-                    .map(|s| s.libretro_system_name.as_str())
-                    .or_else(|| {
-                        systems
-                            .iter()
-                            .find(|s| s.id == system_id)
-                            .map(|s| s.libretro_system_name.as_str())
-                    })
-                    .unwrap_or("");
-
-                let mut base_media = GameMedia::default();
-                if !libretro_repo.is_empty() && !cleaned_title.is_empty() {
-                    let region_tag = match region.as_deref() {
-                        Some("Japan") => " (Japan)",
-                        Some("Europe") | Some("France") => " (Europe)",
-                        Some("World") => " (USA, Europe)",
-                        _ => " (USA)",
-                    };
-                    let candidate_name = format!("{}{}", cleaned_title, region_tag);
-                    base_media.boxart2d = Some(format!(
-                        "https://raw.githubusercontent.com/libretro-thumbnails/{}/master/Named_Boxarts/{}.png",
-                        libretro_repo,
-                        urlencoding::encode(&candidate_name)
-                    ));
-                }
+                // Aucune jaquette « devinée » au scan : l'ancien code posait
+                // une URL distante construite (titre + région supposée) sans
+                // vérifier son existence — la plupart étaient des 404
+                // affichées comme des images cassées, et le scraping croyait
+                // ensuite la jaquette déjà présente. Les médias n'arrivent
+                // que par le scraping, qui les télécharge en fichiers locaux.
+                let base_media = GameMedia::default();
 
                 let canonical = fs::canonicalize(&full_path).unwrap_or_else(|_| full_path.clone());
                 let mut sha = Sha256::new();

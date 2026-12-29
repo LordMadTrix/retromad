@@ -25,11 +25,55 @@ use std::sync::{Arc, Mutex};
 use storage::StorageService;
 use tauri::Manager;
 
+/// Migration unique, par COPIE (jamais de suppression, jamais d'écrasement
+/// d'un fichier déjà présent), des données historiques stockées dans
+/// `%APPDATA%/retromad` vers `public/donnees/`. L'ancien dossier reste en
+/// place comme sauvegarde. Les sous-dossiers `themes/` de l'ancien
+/// emplacement ne sont pas copiés : ce sont des replis du moteur de thèmes,
+/// déjà maîtrisés dans `public/themes/`.
+fn migrate_legacy_data_dir(new_dir: &Path) {
+    let Some(legacy) = dirs::config_dir().map(|d| d.join("retromad")) else {
+        return;
+    };
+    if legacy == new_dir || !legacy.is_dir() || new_dir.join("games.json").exists() {
+        return;
+    }
+    fn copy_missing(src: &Path, dst: &Path) {
+        let Ok(entries) = std::fs::read_dir(src) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name();
+            let dest = dst.join(&name);
+            if path.is_dir() {
+                if name == "themes" {
+                    continue;
+                }
+                copy_missing(&path, &dest);
+            } else if !dest.exists() {
+                if let Some(parent) = dest.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let _ = std::fs::copy(&path, &dest);
+            }
+        }
+    }
+    copy_missing(&legacy, new_dir);
+    println!(
+        "[RetroMad] Données migrées par copie de {} vers {} (ancien dossier conservé).",
+        legacy.display(),
+        new_dir.display()
+    );
+}
+
 pub fn run() {
     let project_root = StorageService::detect_project_root();
-    let data_dir = dirs::config_dir()
-        .map(|d| d.join("retromad"))
-        .unwrap_or_else(|| project_root.join(".retromad_data"));
+    // Choix de l'utilisateur : TOUTES les données de l'application vivent dans
+    // le répertoire `public/` du projet (registre des jeux, réglages,
+    // métadonnées et médias dans `public/donnees/`) — rien en dehors.
+    let data_dir = project_root.join("public").join("donnees");
+    migrate_legacy_data_dir(&data_dir);
 
     let storage = Arc::new(StorageService::new(data_dir, project_root));
     let storage_for_protocol = Arc::clone(&storage);

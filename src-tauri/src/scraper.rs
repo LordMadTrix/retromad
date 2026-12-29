@@ -825,6 +825,62 @@ impl ScraperService {
         None
     }
 
+    /// Vérifie qu'une URL distante répond vraiment (le scan historique
+    /// posait des URL « devinées » jamais vérifiées, souvent des 404).
+    async fn remote_url_alive(&self, url: &str) -> bool {
+        if let Ok(res) = self
+            .client
+            .head(url)
+            .timeout(Duration::from_secs(6))
+            .send()
+            .await
+        {
+            if res.status().is_success() {
+                return true;
+            }
+            if res.status().as_u16() != 405 && res.status().as_u16() != 501 {
+                return false;
+            }
+        }
+        matches!(
+            self.client
+                .get(url)
+                .timeout(Duration::from_secs(6))
+                .send()
+                .await,
+            Ok(res) if res.status().is_success()
+        )
+    }
+
+    /// Retire des médias toutes les URL distantes mortes : une jaquette
+    /// qui n'existe pas ne doit plus compter comme « trouvée » (c'était la
+    /// cause du « le scraping dit qu'il trouve, mais rien ne change »).
+    async fn prune_dead_remote_media(&self, media: &mut GameMedia) {
+        let fields: Vec<&mut Option<String>> = vec![
+            &mut media.boxart2d,
+            &mut media.boxart3d,
+            &mut media.snap,
+            &mut media.title_screen,
+            &mut media.wheel,
+            &mut media.video,
+            &mut media.manual,
+            &mut media.fanart,
+            &mut media.marquee,
+        ];
+        for field in fields {
+            let is_remote = field
+                .as_deref()
+                .map(|v| v.starts_with("http://") || v.starts_with("https://"))
+                .unwrap_or(false);
+            if is_remote {
+                let url = field.clone().unwrap_or_default();
+                if !self.remote_url_alive(&url).await {
+                    *field = None;
+                }
+            }
+        }
+    }
+
     /// Exécute le pipeline complet de scraping d'un jeu (« La Totale »).
     pub async fn scrape_game(
         &self,
@@ -858,6 +914,9 @@ impl ScraperService {
                 game.media.manual = Some(manual_rel);
             }
         }
+
+        self.prune_dead_remote_media(&mut game.media).await;
+        mirror_media_to_collections(storage, &game);
 
         game.scraped_at = Some(Utc::now().to_rfc3339());
         game
@@ -957,6 +1016,9 @@ impl ScraperService {
                 game.media.manual = Some(manual_rel);
             }
         }
+
+        self.prune_dead_remote_media(&mut game.media).await;
+        mirror_media_to_collections(storage, &game);
 
         game.scraped_at = Some(Utc::now().to_rfc3339());
         game
@@ -1272,6 +1334,129 @@ pub fn calculate_similarity(str1: &str, str2: &str) -> u32 {
     score.min(100)
 }
 
+/// Nettoie un segment de chemin pour l'arborescence des collections
+/// (même règle que l'export Musée → RetroFE des commandes).
+fn sanitize_collection_segment(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| {
+            if matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect();
+    cleaned.trim().trim_matches('.').to_string()
+}
+
+/// Résout le fichier local d'un média stocké (valeur relative du type
+/// `media/boxarts/<id>.png`) : données de l'application, cache média, puis
+/// `public/` du projet. Les URL distantes ne sont pas des fichiers : None.
+fn resolve_local_media_file(storage: &StorageService, rel_value: &str) -> Option<std::path::PathBuf> {
+    use std::path::Component;
+    let rel = rel_value.trim();
+    if rel.is_empty() || rel.contains("://") {
+        return None;
+    }
+    let rel_path = Path::new(rel);
+    if rel_path.is_absolute()
+        || rel_path
+            .components()
+            .any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_)))
+    {
+        return None;
+    }
+    let direct = storage.get_data_dir().join(rel_path);
+    if direct.is_file() {
+        return Some(direct);
+    }
+    if let Ok(stripped) = rel_path.strip_prefix("media") {
+        let in_media = storage.media_dir.join(stripped);
+        if in_media.is_file() {
+            return Some(in_media);
+        }
+    } else {
+        let in_media = storage.media_dir.join(rel_path);
+        if in_media.is_file() {
+            return Some(in_media);
+        }
+    }
+    let in_public = storage.project_root.join("public").join(rel_path);
+    if in_public.is_file() {
+        return Some(in_public);
+    }
+    None
+}
+
+/// Recopie (sans jamais déplacer ni écraser un fichier de même taille) les
+/// médias locaux d'un jeu vers l'arborescence des thèmes
+/// `public/collections/<système>/medium_artwork/<type>/<jeu>.<ext>` — la
+/// même que l'export Musée → RetroFE — pour que les jaquettes scrapées
+/// vivent dans `public/` et soient lisibles par les thèmes.
+pub fn mirror_media_to_collections(storage: &StorageService, game: &Game) {
+    let systems = storage.get_systems();
+    let Some(system) = systems.iter().find(|s| s.id == game.system_id) else {
+        return;
+    };
+    let sys_seg = sanitize_collection_segment(&system.name);
+    if sys_seg.is_empty() {
+        return;
+    }
+    let file_base = sanitize_collection_segment(
+        Path::new(&game.filename)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or(&game.title),
+    );
+    if file_base.is_empty() {
+        return;
+    }
+    let root = storage
+        .project_root
+        .join("public")
+        .join("collections")
+        .join(sys_seg)
+        .join("medium_artwork");
+    let m = &game.media;
+    let mapping: [(&str, &Option<String>); 9] = [
+        ("logo", &m.wheel),
+        ("boxart", &m.boxart2d),
+        ("artwork_front", &m.boxart2d),
+        ("medium_front", &m.boxart3d),
+        ("screenshot", &m.snap),
+        ("screentitle", &m.title_screen),
+        ("fanart", &m.fanart),
+        ("video", &m.video),
+        ("marquee", &m.marquee),
+    ];
+    for (media_type, value) in mapping {
+        let Some(rel_value) = value.as_deref() else {
+            continue;
+        };
+        let Some(src) = resolve_local_media_file(storage, rel_value) else {
+            continue;
+        };
+        let ext = src
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("png")
+            .to_string();
+        let dest = root
+            .join(media_type)
+            .join(format!("{}.{}", file_base, ext));
+        let src_size = fs::metadata(&src).map(|md| md.len()).unwrap_or(0);
+        let dest_size = fs::metadata(&dest).map(|md| md.len()).ok();
+        if dest_size == Some(src_size) && src_size > 0 {
+            continue;
+        }
+        if let Some(parent) = dest.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let _ = fs::copy(&src, &dest);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1286,5 +1471,55 @@ mod tests {
 
         let sim3 = calculate_similarity("Zelda", "The Legend of Zelda (Europe)");
         assert!(sim3 >= 60, "Attendu >= 60, obtenu {}", sim3);
+    }
+
+    #[test]
+    fn test_miroir_medias_vers_collections_public() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().join("project");
+        let storage = StorageService::new(tmp.path().join("data"), project.clone());
+        // Un média local dans le cache média de l'application.
+        let src = storage.media_dir.join("boxarts").join("nes_test.png");
+        fs::write(&src, b"PNGDATA").unwrap();
+
+        let mut game = Game {
+            id: "nes_test".to_string(),
+            system_id: "nes".to_string(),
+            title: "Test Game".to_string(),
+            clean_title: "Test Game".to_string(),
+            path: "C:/roms/Test Game.zip".to_string(),
+            filename: "Test Game.zip".to_string(),
+            extension: ".zip".to_string(),
+            size: 1,
+            crc32: None,
+            md5: None,
+            region: None,
+            favorite: false,
+            play_count: 0,
+            last_played: None,
+            play_time_minutes: None,
+            scraped_at: None,
+            metadata: GameMetadata::default(),
+            media: GameMedia::default(),
+        };
+        game.media.boxart2d = Some("media/boxarts/nes_test.png".to_string());
+
+        mirror_media_to_collections(&storage, &game);
+
+        let systems = storage.get_systems();
+        let nes_name = systems
+            .iter()
+            .find(|s| s.id == "nes")
+            .map(|s| s.name.clone())
+            .unwrap();
+        let dest = project
+            .join("public")
+            .join("collections")
+            .join(sanitize_collection_segment(&nes_name))
+            .join("medium_artwork")
+            .join("boxart")
+            .join("Test Game.png");
+        assert!(dest.is_file(), "miroir attendu : {}", dest.display());
+        assert_eq!(fs::read(&dest).unwrap(), b"PNGDATA");
     }
 }
