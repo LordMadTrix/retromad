@@ -27,7 +27,7 @@ import { EngineItem, RenderNode, RuntimeHost, ThemeRuntime } from '../theme-engi
 import { ThemeMediaResolver, canonicalTextType } from '../theme-engine/mediaResolver';
 import {
   aspectRatioString,
-  attractConfigFromConf,
+  attractConfigSelonOption,
   attractCyclePlaylistOnlyFromConf,
   cyclePlaylistsFromConf,
   fixedResLayoutsFromConf,
@@ -77,6 +77,11 @@ interface RetroFEThemeViewProps {
   onRequestExit?: () => void;
   soundEnabled?: boolean;
   soundVolume?: number;
+  /** Option « Mode démo (attract) » de l'application : elle prime sur le
+   * thème. Absente ou false (défaut) : aucun attract ne démarre jamais,
+   * quel que soit le settings.conf du thème. True : le délai du thème
+   * (attractModeTime) s'applique. */
+  attractEnabled?: boolean;
   hiddenCompanyIds?: string[];
   hiddenSystemIds?: string[];
   companyOrder?: string[];
@@ -162,6 +167,18 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
   const propsRef = useRef(props);
   propsRef.current = props;
   const launchedRef = useRef(false);
+
+  // Option « Mode démo (attract) » de l'application : elle prime sur le
+  // thème. Changement à chaud : la configuration du runtime courant est
+  // réappliquée ; option éteinte, un attract en cours est coupé aussitôt
+  // et aucun nouveau ne démarrera (délai forcé à 0).
+  const attractOptionActive = props.attractEnabled ?? false;
+  useEffect(() => {
+    const rt = runtimeRef.current;
+    if (!rt) return;
+    rt.configureAttract(attractConfigSelonOption(settingsRef.current, attractOptionActive));
+    if (!attractOptionActive) rt.noteInteraction();
+  }, [attractOptionActive]);
   const loadStartedRef = useRef(false);
   const videoTokensRef = useRef(new Map<string, number>());
   // Nombre de lectures terminées par vidéo fixe (numLoops du format).
@@ -612,14 +629,17 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
       layoutBaseRef.current = desiredBase;
       installFonts(layout);
       const rt = new ThemeRuntime(layout, hostRef.current, { monitor: 0 });
-      rt.configureAttract(attractConfigFromConf(settingsRef.current));
+      rt.configureAttract(
+        attractConfigSelonOption(settingsRef.current, propsRef.current.attractEnabled ?? false)
+      );
       if (old) {
         rt.setCollection(old.collection, old.collectionName, { keepSelection: true });
         rt.selectedIndex = Math.min(old.selectedIndex, Math.max(0, old.collection.length - 1));
         rt.setPlaylist(old.playlistName);
         rt.menuDepth = old.menuDepth;
-        // L'échange de layout ne doit pas couper le mode attract.
-        rt.transferAttractFrom(old);
+        // L'échange de layout ne doit pas couper le mode attract
+        // (seulement si l'option démo de l'application est allumée).
+        if (propsRef.current.attractEnabled) rt.transferAttractFrom(old);
       }
       runtimeRef.current = rt;
       layoutRef.current = layout;
@@ -781,7 +801,7 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
         };
         hostRef.current = host;
         const rt = new ThemeRuntime(mainLayout, host, { monitor: 0 });
-        rt.configureAttract(attractConfigFromConf(conf));
+        rt.configureAttract(attractConfigSelonOption(conf, props.attractEnabled ?? false));
         runtimeRef.current = rt;
         const { items, name } = currentItems();
         rt.setCollection(items, name);

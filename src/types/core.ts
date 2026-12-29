@@ -201,6 +201,10 @@ export interface AppSettings {
   kioskPin: string;
   kioskFullscreen: boolean;
   kioskOnlyFavorites: boolean;
+  /** Option « Mode démo (attract) » de la borne : éteinte par défaut.
+   * Éteinte, aucun attract ne démarre jamais, quel que soit le
+   * settings.conf du thème ; allumée, le délai du thème s'applique. */
+  attractEnabled: boolean;
   /** Nom du thème RetroFE de la borne (dossier themes/<nom> des données de
    * l'application). La borne affiche toujours ce thème ; vide ou
    * introuvable : « Brandir » ; illisible : repli automatique sur la vue

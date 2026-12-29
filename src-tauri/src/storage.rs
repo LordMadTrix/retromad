@@ -193,6 +193,7 @@ impl StorageService {
             kiosk_pin: String::new(),
             kiosk_fullscreen: true,
             kiosk_only_favorites: false,
+            attract_enabled: false,
             theme_engine_name: None,
             kiosk_widgets: None,
             kiosk_hidden_companies: None,
@@ -319,16 +320,23 @@ mod tests {
         assert_eq!(defaults.kiosk_pin, "");
         assert_eq!(defaults.crt_effect, Some(false));
         assert_eq!(defaults.sound_volume, Some(0.8));
+        // Mode demo (attract) : desactive par defaut, y compris pour un
+        // ancien fichier de reglages qui ne contient pas le champ (la
+        // fusion sur les defauts le fournit).
+        assert_eq!(defaults.attract_enabled, false);
 
         let updated = storage.save_settings_patch(serde_json::json!({
             "kioskPin": "9876",
-            "crtEffect": true
+            "crtEffect": true,
+            "attractEnabled": true
         }));
         assert_eq!(updated.kiosk_pin, "9876");
         assert_eq!(updated.crt_effect, Some(true));
+        assert_eq!(updated.attract_enabled, true);
 
         let reloaded = storage.get_settings();
         assert_eq!(reloaded.kiosk_pin, "9876");
         assert_eq!(reloaded.crt_effect, Some(true));
+        assert_eq!(reloaded.attract_enabled, true);
     }
 }

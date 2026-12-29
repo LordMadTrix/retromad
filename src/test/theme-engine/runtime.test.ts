@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { parseLayout } from '../../theme-engine/parser';
+import { attractConfigSelonOption, parseSettingsConf } from '../../theme-engine/settings';
 import {
   DEFAULT_ATTRACT_CONFIG,
   EngineItem,
@@ -309,6 +310,27 @@ describe('runtime — sauts par métadonnée et attract complet (V2)', () => {
     // L'interaction utilisateur coupe l'attract.
     rt.moveSelection(1);
     expect(rt.attractActive).toBe(false);
+  });
+
+  it('garde-fou option démo : option éteinte, aucun attract même après 120 s d’inactivité', () => {
+    const rt = new ThemeRuntime(parseLayout(XML), makeHost3());
+    // Conf de type Brandir : entrée en démo après 25 s.
+    const conf = parseSettingsConf(
+      'attractModeTime = 25\nattractModeNextTime = 5\nattractModeLaunch = false'
+    );
+    rt.configureAttract(attractConfigSelonOption(conf, false));
+    rt.setCollection(makeItems(6), 'Main');
+    rt.enter();
+    for (let i = 0; i < 1200; i++) rt.tick(0.1); // 120 s d'inactivité simulée
+    expect(rt.attractActive).toBe(false);
+    expect(rt.selectedIndex).toBe(0);
+    // Même configuration, option allumée : l'attract démarre au délai du thème.
+    const rt2 = new ThemeRuntime(parseLayout(XML), makeHost3());
+    rt2.configureAttract(attractConfigSelonOption(conf, true));
+    rt2.setCollection(makeItems(6), 'Main');
+    rt2.enter();
+    rt2.tick(26);
+    expect(rt2.attractActive).toBe(true);
   });
 
   it('attract : bascule de playlist après attractModePlaylistTime', () => {

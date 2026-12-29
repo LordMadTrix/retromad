@@ -2220,6 +2220,23 @@ export const AdminHubModal: React.FC<AdminHubModalProps> = ({
                     />
                   </div>
 
+                  <div className="flex items-center justify-between pt-2">
+                    <div>
+                      <span className="text-xs font-semibold text-slate-300 block">Mode démo (attract)</span>
+                      <span className="text-[10px] text-slate-500">
+                        Éteint (défaut) : la borne ne lance jamais la démo automatique du thème, même si le
+                        thème la prévoit dans son settings.conf. Allumé : la démo démarre après le délai
+                        d'inactivité réglé par le thème.
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={!!formSettings.attractEnabled}
+                      onChange={(e) => setFormSettings({ ...formSettings, attractEnabled: e.target.checked })}
+                      className="w-4 h-4 accent-cyan-400 rounded cursor-pointer"
+                    />
+                  </div>
+
                   <div className="pt-3 mt-1 border-t border-slate-800 space-y-3">
                     <div>
                       <span className="text-xs font-bold text-white block">Thème de la borne (RetroFE)</span>

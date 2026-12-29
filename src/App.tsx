@@ -305,6 +305,7 @@ export const App: React.FC = () => {
     kioskPin: '',
     kioskFullscreen: true,
     kioskOnlyFavorites: false,
+    attractEnabled: false,
     themeEngineName: 'Brandir',
     kioskWidgets: {},
     kioskHiddenCompanies: [],
@@ -1864,6 +1865,7 @@ export const App: React.FC = () => {
               onRequestExit={handleRequestKioskExit}
               soundEnabled={settings.soundEnabled}
               soundVolume={settings.soundVolume ?? 0.8}
+              attractEnabled={settings.attractEnabled ?? false}
               hiddenCompanyIds={settings.kioskHiddenCompanies ?? []}
               hiddenSystemIds={settings.kioskHiddenSystems ?? []}
               companyOrder={settings.kioskCompanyOrder ?? []}

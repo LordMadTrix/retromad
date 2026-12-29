@@ -70,6 +70,24 @@ export function attractConfigFromConf(conf: Record<string, string>): Partial<Att
   return out;
 }
 
+/**
+ * Configuration attract tenant compte de l'option « Mode démo (attract) »
+ * de l'application : l'option prime sur le thème. Option éteinte (le
+ * défaut) : `time` est forcé à 0, donc le runtime ne démarre jamais
+ * l'attract, quels que soient les `attractMode*` du settings.conf — et
+ * même sans settings.conf, le délai par défaut du format ne s'applique
+ * pas. Option allumée : la configuration du thème s'applique telle
+ * quelle.
+ */
+export function attractConfigSelonOption(
+  conf: Record<string, string>,
+  optionActive: boolean
+): Partial<AttractConfig> {
+  const cfg = attractConfigFromConf(conf);
+  if (!optionActive) cfg.time = 0;
+  return cfg;
+}
+
 /** Liste `cyclePlaylist` (noms séparés par des virgules), ou undefined. */
 /**
  * `attractModeCyclePlaylist` (défaut false chez RetroFE) : si vrai, le

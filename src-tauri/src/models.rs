@@ -408,6 +408,13 @@ pub struct AppSettings {
     pub kiosk_pin: String,
     pub kiosk_fullscreen: bool,
     pub kiosk_only_favorites: bool,
+    // Option « Mode demo (attract) » de la borne : eteinte par defaut.
+    // Eteinte, aucun attract ne demarre jamais, quel que soit le
+    // settings.conf du theme ; allumee, le delai du theme s'applique.
+    // Les anciens reglages sans ce champ le lisent a false (defaut
+    // serde, et fusion des reglages sur les defauts dans storage.rs).
+    #[serde(default)]
+    pub attract_enabled: bool,
     // L'ancien champ theme_engine_enabled a ete retire : la borne affiche
     // toujours le theme. Un reglage qui le contient encore est lu sans
     // erreur (champ inconnu ignore) et le perd a la sauvegarde.

@@ -185,6 +185,7 @@ interface AppSettings {
   kioskPin: string;
   kioskFullscreen: boolean;
   kioskOnlyFavorites: boolean;
+  attractEnabled: boolean;
   themeEngineName?: string;
   kioskWidgets?: Record<string, boolean | string>;
   kioskHiddenCompanies?: string[];
@@ -316,6 +317,7 @@ export const useStore = create<RetroMadState>()(
         kioskPin: '',
         kioskFullscreen: true,
         kioskOnlyFavorites: false,
+        attractEnabled: false,
         themeEngineName: 'Brandir',
         kioskWidgets: {},
         kioskHiddenCompanies: [],
@@ -433,6 +435,7 @@ export const useStore = create<RetroMadState>()(
             uiTheme: state.settings.uiTheme || 'neon-dark',
             kioskMode: state.settings.kioskMode ?? false,
             kioskFullscreen: state.settings.kioskFullscreen ?? true,
+            attractEnabled: state.settings.attractEnabled ?? false,
           };
         }
       },

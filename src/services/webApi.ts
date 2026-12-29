@@ -112,6 +112,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   kioskPin: '',
   kioskFullscreen: false,
   kioskOnlyFavorites: false,
+  attractEnabled: false,
 };
 
 const INITIAL_DEMO_GAMES: Game[] = [

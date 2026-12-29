@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   aspectRatioString,
   attractConfigFromConf,
+  attractConfigSelonOption,
   attractCyclePlaylistOnlyFromConf,
   cyclePlaylistsFromConf,
   fixedResLayoutsFromConf,
@@ -52,6 +53,27 @@ describe('settings.conf du thème', () => {
 
   it('attractConfigFromConf : conf vide -> aucun remplacement', () => {
     expect(attractConfigFromConf({})).toEqual({});
+  });
+
+  it('attractConfigSelonOption : option éteinte, time forcé à 0 quel que soit le conf', () => {
+    const conf = parseSettingsConf('attractModeTime = 25\nattractModeNextTime = 5\nattractModeLaunch = true');
+    const cfg = attractConfigSelonOption(conf, false);
+    expect(cfg.time).toBe(0);
+    // Les autres clés du thème restent lues (elles ne vivent qu'en attract).
+    expect(cfg.nextTime).toBe(5);
+    expect(cfg.launch).toBe(true);
+  });
+
+  it('attractConfigSelonOption : option éteinte et conf vide -> time 0 (le défaut du format ne démarre pas)', () => {
+    expect(attractConfigSelonOption({}, false)).toEqual({ time: 0 });
+  });
+
+  it('attractConfigSelonOption : option allumée, le délai du thème s’applique comme avant', () => {
+    const conf = parseSettingsConf('attractModeTime = 25\nattractModeNextTime = 5');
+    expect(attractConfigSelonOption(conf, true)).toEqual(attractConfigFromConf(conf));
+    expect(attractConfigSelonOption(conf, true).time).toBe(25);
+    // Sans clé dans le conf, rien n'est forcé : le runtime garde ses défauts.
+    expect(attractConfigSelonOption({}, true)).toEqual({});
   });
 
   it('cyclePlaylist et media.* ', () => {
