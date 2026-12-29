@@ -188,8 +188,6 @@ impl StorageService {
             kiosk_background_videos: None,
             kiosk_neon_glows: None,
             kiosk_animations: None,
-            attract_mode: Some(true),
-            attract_delay_seconds: Some(60),
             ui_theme: "neon-dark".to_string(),
             kiosk_mode: false,
             kiosk_pin: "0000".to_string(),

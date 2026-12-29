@@ -403,10 +403,6 @@ pub struct AppSettings {
     pub kiosk_neon_glows: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kiosk_animations: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub attract_mode: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub attract_delay_seconds: Option<u32>,
     pub ui_theme: String,
     pub kiosk_mode: bool,
     pub kiosk_pin: String,
