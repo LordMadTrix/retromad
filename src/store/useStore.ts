@@ -166,17 +166,12 @@ interface FranchiseHistory {
 interface AppSettings {
   romsDir: string;
   biosDir: string;
-  musicDir?: string;
-  themesDir?: string;
   emulatorsDir?: string;
-  savesDir?: string;
-  publicCentralized?: boolean;
   retroarchPath: string;
   retroarchCoresDir: string;
   scraperSource: 'libretro' | 'screenscraper' | 'both';
   screenScraperUser?: string;
   screenScraperPassword?: string;
-  language: 'fr' | 'en';
   soundEnabled: boolean;
   soundVolume?: number;
   bgmEnabled?: boolean;
@@ -313,15 +308,10 @@ export const useStore = create<RetroMadState>()(
       settings: {
         romsDir: 'public/roms',
         biosDir: 'public/bios',
-        musicDir: 'public/music',
-        themesDir: 'public/themes',
         emulatorsDir: 'public/emulators',
-        savesDir: 'public/saves',
-        publicCentralized: true,
         retroarchPath: '/usr/bin/retroarch',
         retroarchCoresDir: 'public/emulators/cores',
         scraperSource: 'both',
-        language: 'fr',
         soundEnabled: true,
         soundVolume: 0.8,
         crtEffect: false,
@@ -441,7 +431,6 @@ export const useStore = create<RetroMadState>()(
             ...state.settings,
             romsDir: state.settings.romsDir || 'public/roms',
             biosDir: state.settings.biosDir || 'public/bios',
-            language: state.settings.language || 'fr',
             soundEnabled: state.settings.soundEnabled !== undefined
               ? state.settings.soundEnabled
               : true,

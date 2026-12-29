@@ -378,15 +378,7 @@ pub struct AppSettings {
     pub roms_dir: String,
     pub bios_dir: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub music_dir: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub themes_dir: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub emulators_dir: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub saves_dir: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub public_centralized: Option<bool>,
     pub retroarch_path: String,
     pub retroarch_cores_dir: String,
     pub scraper_source: String,
@@ -394,7 +386,6 @@ pub struct AppSettings {
     pub screen_scraper_user: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub screen_scraper_password: Option<String>,
-    pub language: String,
     pub sound_enabled: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sound_volume: Option<f64>,

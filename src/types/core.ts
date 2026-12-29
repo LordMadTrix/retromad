@@ -181,17 +181,12 @@ export interface BiosStatus {
 export interface AppSettings {
   romsDir: string;
   biosDir: string;
-  musicDir?: string;
-  themesDir?: string;
   emulatorsDir?: string;
-  savesDir?: string;
-  publicCentralized?: boolean;
   retroarchPath: string;
   retroarchCoresDir: string;
   scraperSource: 'libretro' | 'screenscraper' | 'both';
   screenScraperUser?: string;
   screenScraperPassword?: string;
-  language: 'fr' | 'en';
   soundEnabled: boolean;
   soundVolume?: number;
   bgmEnabled?: boolean;

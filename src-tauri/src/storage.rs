@@ -171,19 +171,14 @@ impl StorageService {
             .to_string();
 
         AppSettings {
-            public_centralized: Some(true),
             roms_dir: public_dir.join("roms").to_string_lossy().to_string(),
             bios_dir: public_dir.join("bios").to_string_lossy().to_string(),
-            music_dir: Some(public_dir.join("music").to_string_lossy().to_string()),
-            themes_dir: Some(public_dir.join("themes").to_string_lossy().to_string()),
             emulators_dir: Some(public_dir.join("emulators").to_string_lossy().to_string()),
-            saves_dir: Some(public_dir.join("saves").to_string_lossy().to_string()),
             retroarch_path,
             retroarch_cores_dir,
             scraper_source: "both".to_string(),
             screen_scraper_user: None,
             screen_scraper_password: None,
-            language: "fr".to_string(),
             sound_enabled: true,
             sound_volume: Some(0.8),
             bgm_enabled: Some(false),

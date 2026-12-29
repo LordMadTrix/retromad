@@ -102,7 +102,6 @@ const DEFAULT_SETTINGS: AppSettings = {
   retroarchPath: '/usr/bin/retroarch',
   retroarchCoresDir: '~/.config/retroarch/cores',
   scraperSource: 'both',
-  language: 'fr',
   soundEnabled: true,
   soundVolume: 0.8,
   bgmEnabled: false,

@@ -2132,11 +2132,7 @@ export const AdminHubModal: React.FC<AdminHubModalProps> = ({
                           ...prev,
                           romsDir: 'public/roms',
                           biosDir: 'public/bios',
-                          musicDir: 'public/music',
-                          themesDir: 'public/themes',
                           emulatorsDir: 'public/emulators',
-                          savesDir: 'public/saves',
-                          publicCentralized: true,
                         }));
                         notify('Chemins centralisés sur le répertoire ./public');
                       }}
