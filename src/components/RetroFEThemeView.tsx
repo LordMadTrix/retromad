@@ -1838,9 +1838,16 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
   // Mise à l'échelle du format : RetroFE étire le layout sur la
   // fenêtre avec des facteurs X et Y indépendants (SDL::renderCopy :
   // scaleX = windowWidth/layoutWidth, scaleY = windowHeight/
-  // layoutHeight) — pas de letterbox.
+  // layoutHeight) — pas de letterbox. Ici la scène est étirée sur la
+  // fenêtre MOINS la hauteur du bandeau d'aide du bas (HUD propre à
+  // RetroMad, absent chez RetroFE) et ancrée en haut : sans cette
+  // réserve, le pied des thèmes (playlist, compteur, aide — souvent à
+  // quelques pixels du bord bas du layout) passe sous le bandeau et
+  // les textes se superposent.
+  const HAUTEUR_BANDEAU = 30;
+  const hauteurScene = Math.max(0, viewport.h - HAUTEUR_BANDEAU);
   const scaleX = layout ? viewport.w / layout.width : 1;
-  const scaleY = layout ? viewport.h / layout.height : 1;
+  const scaleY = layout ? hauteurScene / layout.height : 1;
 
   return (
     <div className="fixed inset-0 bg-black overflow-hidden select-none z-40" onClick={() => phase === 'splash' && endSplash()}>
@@ -1849,11 +1856,11 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
           style={{
             position: 'absolute',
             left: '50%',
-            top: '50%',
+            top: 0,
             width: layout.width,
             height: layout.height,
-            transform: `translate(-50%, -50%) scale(${scaleX}, ${scaleY})`,
-            transformOrigin: 'center',
+            transform: `translateX(-50%) scale(${scaleX}, ${scaleY})`,
+            transformOrigin: 'top center',
           }}
         >
           {nodes.map(renderNode)}

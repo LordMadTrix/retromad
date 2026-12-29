@@ -695,6 +695,34 @@ describe('finition — groupes de menus, filtres menuIndex, replis (D1/D2/D3/D7)
     expect(nodes.every((n) => !n.key.startsWith('menu-1-') || !n.key.includes('jeu-'))).toBe(true);
   });
 
+  it('retour en arrière : les groupes plus profonds sont déliés et ne dessinent plus rien', () => {
+    const rt = new ThemeRuntime(parseLayout(XML2), makeHost());
+    rt.setCollection(makeItems(4), 'Main');
+    rt.enter();
+    const itemNodes = () => rt.getSnapshot().filter((n) => n.kind === 'menuItem');
+    // Descente à la profondeur 1 : le groupe 1 se lie aux jeux.
+    rt.menuDepth = 1;
+    const games: EngineItem[] = [0, 1, 2].map((i) => ({
+      id: `g-${i}`,
+      name: `Game ${i}`,
+      metadata: { title: `Game ${i}` },
+      media: { logo: `logos/g-${i}.png`, artwork_front: `front/g-${i}.png` },
+    }));
+    rt.setCollection(games, 'Systeme');
+    expect(itemNodes().some((n) => n.key.startsWith('menu-1-'))).toBe(true);
+    // Retour à la profondeur 0 : le groupe 1 doit être délié (aucun
+    // item dessiné pour lui), le groupe 0 redessine la collection
+    // du niveau racine. Sans ce déliage, les items du niveau visité
+    // restent affichés en surimpression (cas réel : rangée de jeux
+    // par-dessus le compteur de collections du niveau firmes).
+    rt.menuDepth = 0;
+    rt.setCollection(makeItems(4), 'Main');
+    const nodes = itemNodes();
+    expect(nodes.length).toBeGreaterThan(0);
+    expect(nodes.every((n) => n.key.startsWith('menu-0-'))).toBe(true);
+    expect(nodes.some((n) => n.key.includes('jeu-'))).toBe(true);
+  });
+
   it('les filtres menuIndex des éléments sont évalués contre la profondeur courante', () => {
     const rt = new ThemeRuntime(parseLayout(XML2), makeHost());
     rt.setCollection(makeItems(4), 'Main');

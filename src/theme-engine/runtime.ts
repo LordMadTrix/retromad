@@ -193,10 +193,12 @@ interface MenuState {
   scrollAnim: { from: number; to: number; elapsed: number; duration: number } | null;
   /**
    * Collection liée à ce menu : celle de SA profondeur (menuIndex),
-   * posée quand cette profondeur devient active et conservée ensuite
-   * (chez RetroFE, Page::draw dessine tous les groupes de menus, chacun
-   * avec les items de sa propre profondeur). `null` = jamais liée,
-   * le menu ne dessine rien.
+   * posée quand cette profondeur devient active et conservée tant que
+   * la navigation reste à cette profondeur ou en dessous (chez
+   * RetroFE, Page::draw dessine tous les groupes de menus, chacun
+   * avec les items de sa propre profondeur). Quand on revient au-
+   * dessus de sa profondeur, la liaison est libérée (`null`) : la
+   * collection n'est plus sur le chemin, le menu ne dessine rien.
    */
   boundItems: EngineItem[] | null;
 }
@@ -377,8 +379,11 @@ export class ThemeRuntime {
   /**
    * Change la collection affichée (changement de niveau ou de playlist).
    * La collection est liée aux menus du groupe actif (celui de la
-   * profondeur courante) ; les menus des autres groupes conservent la
-   * collection de leur propre profondeur, comme chez RetroFE.
+   * profondeur courante) ; les menus des groupes moins profonds
+   * conservent la collection de leur propre profondeur, comme chez
+   * RetroFE ; ceux des groupes PLUS profonds sont déliés : leur
+   * collection appartenait au chemin que l'on vient de quitter en
+   * revenant en arrière, ils ne doivent plus rien dessiner.
    */
   setCollection(items: EngineItem[], name: string, opts?: { keepSelection?: boolean }): void {
     this.collection = items;
@@ -393,7 +398,13 @@ export class ThemeRuntime {
       }
     }
     for (const m of this.menus) {
-      if (m.menu.menuIndex === group) m.boundItems = items;
+      if (m.menu.menuIndex === group) {
+        m.boundItems = items;
+      } else if (m.menu.menuIndex > group) {
+        m.boundItems = null;
+        m.displayIndex = 0;
+        m.scrollAnim = null;
+      }
     }
     this.refreshReloadables();
     this.touch();
