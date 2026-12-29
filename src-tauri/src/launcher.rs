@@ -67,6 +67,53 @@ pub fn hidden_command(program: &str) -> Command {
     cmd
 }
 
+/// Dossier interne des émulateurs (`public/emulators/` par défaut).
+pub fn get_emulators_dir(settings: &AppSettings) -> PathBuf {
+    match settings.emulators_dir.as_deref() {
+        Some(dir) if !dir.trim().is_empty() => {
+            let raw = dir.trim();
+            if let Some(rest) = raw.strip_prefix("~/").or_else(|| raw.strip_prefix("~\\")) {
+                if let Some(home) = dirs::home_dir() {
+                    return home.join(rest);
+                }
+            }
+            PathBuf::from(raw)
+        }
+        _ => PathBuf::from("public").join("emulators"),
+    }
+}
+
+/// Recherche un exécutable d'émulateur DANS les dossiers internes de
+/// l'application (`public/emulators/<dossier>/<exe>`, recherche récursive
+/// peu profonde, nom comparé sans la casse). C'est la source de vérité pour
+/// les émulateurs téléchargés par RetroMad : rien ne dépend plus du PATH
+/// Windows pour eux.
+pub fn find_internal_emulator(
+    settings: &AppSettings,
+    folder_hint: &str,
+    exe_name: &str,
+) -> Option<PathBuf> {
+    let base = get_emulators_dir(settings);
+    let mut roots = vec![base.join(folder_hint), base.clone()];
+    roots.dedup();
+    for root in roots {
+        if !root.is_dir() {
+            continue;
+        }
+        for entry in walkdir::WalkDir::new(&root).max_depth(3).into_iter().flatten() {
+            if entry.file_type().is_file()
+                && entry
+                    .file_name()
+                    .to_string_lossy()
+                    .eq_ignore_ascii_case(exe_name)
+            {
+                return Some(entry.path().to_path_buf());
+            }
+        }
+    }
+    None
+}
+
 /// Recherche un exécutable dans le PATH système (Windows `where`, Linux `which`).
 pub fn find_binary_in_path(binary_name: &str) -> Option<String> {
     if binary_name.is_empty()
@@ -128,7 +175,22 @@ pub fn detect_installed_emulators(
             let mut detected = false;
             let mut detected_path: Option<String> = None;
 
-            if !is_windows && emu.category == "flatpak" {
+            // Priorité aux dossiers INTERNES de l'application : un émulateur
+            // téléchargé par RetroMad vit dans `public/emulators/` et doit
+            // être détecté là, pas via le PATH Windows.
+            let internal = if Path::new(&exe).is_absolute() {
+                Path::new(&exe)
+                    .file_name()
+                    .map(|f| f.to_string_lossy().to_string())
+                    .and_then(|fname| find_internal_emulator(settings, &emu.id, &fname))
+            } else {
+                find_internal_emulator(settings, &emu.id, &exe)
+            };
+
+            if let Some(found) = internal {
+                detected = true;
+                detected_path = Some(found.to_string_lossy().to_string());
+            } else if !is_windows && emu.category == "flatpak" {
                 if let Ok(status) = hidden_command("flatpak")
                     .args(["info", "org.libretro.RetroArch"])
                     .stdout(Stdio::null())
@@ -265,6 +327,24 @@ pub fn launch_game(
         {
             args.push("--appendconfig".to_string());
             args.push(hotkeys_cfg_path.to_string_lossy().to_string());
+        }
+    }
+
+    // Résolution INTERNE d'abord : un exécutable nu (ou un chemin absolu
+    // disparu) est recherché dans `public/emulators/` avant tout repli,
+    // pour que les émulateurs téléchargés par RetroMad se lancent sans
+    // dépendre du PATH Windows.
+    {
+        let exe_path = Path::new(&executable);
+        let needs_internal = !exe_path.is_absolute() || !exe_path.exists();
+        if needs_internal {
+            let fname = exe_path
+                .file_name()
+                .map(|f| f.to_string_lossy().to_string())
+                .unwrap_or_else(|| executable.clone());
+            if let Some(found) = find_internal_emulator(&settings, &emu_profile.id, &fname) {
+                executable = found.to_string_lossy().to_string();
+            }
         }
     }
 

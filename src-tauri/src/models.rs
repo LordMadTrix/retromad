@@ -471,6 +471,15 @@ pub struct ExtensionInfo {
     pub file_size: Option<u64>,
     #[serde(default)]
     pub extensions: Vec<String>,
+    /// `false` quand aucun téléchargement officiel portable n'est proposé
+    /// pour cette entrée (l'interface doit l'afficher honnêtement au lieu
+    /// d'un bouton « Télécharger » qui échouerait).
+    #[serde(default = "default_download_available")]
+    pub download_available: bool,
+}
+
+fn default_download_available() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

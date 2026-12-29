@@ -463,6 +463,14 @@ export const ExtensionsDownloaderModal: React.FC<ExtensionsDownloaderModalProps>
                       </div>
                     )}
 
+                    {ext.downloadAvailable === false ? (
+                      <div
+                        className="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900 border border-slate-800 text-slate-500"
+                        title="Aucun téléchargement officiel portable n'est proposé pour cet émulateur : RetroMad n'installe rien dans Windows."
+                      >
+                        <span>Téléchargement non disponible</span>
+                      </div>
+                    ) : (
                     <button
                       onClick={() => handleInstallSingle(ext.coreName)}
                       disabled={isInstallingAll || isCurrent}
@@ -485,6 +493,7 @@ export const ExtensionsDownloaderModal: React.FC<ExtensionsDownloaderModalProps>
                         </>
                       )}
                     </button>
+                    )}
                   </div>
                 </div>
               );
@@ -497,7 +506,7 @@ export const ExtensionsDownloaderModal: React.FC<ExtensionsDownloaderModalProps>
           <div className="flex items-center space-x-2">
             <Info className="w-4 h-4 text-cyan-400 shrink-0" />
             <span className="text-[11px]">
-              Cœurs officiels téléchargés depuis le buildbot Libretro (<code className="text-slate-300">buildbot.libretro.com</code>).
+              Cœurs officiels téléchargés depuis le buildbot Libretro (<code className="text-slate-300">buildbot.libretro.com</code>) ; émulateurs autonomes depuis les archives portables officielles de chaque projet. Tout est installé en interne dans <code className="text-slate-300">public/emulators/</code>, jamais dans Windows.
             </span>
           </div>
 

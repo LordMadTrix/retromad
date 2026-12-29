@@ -247,6 +247,14 @@ export const CoresAdminView: React.FC<CoresAdminViewProps> = ({
                     {ext.extensions?.slice(0, 3).join(', ')}
                   </span>
 
+                  {ext.downloadAvailable === false ? (
+                    <span
+                      className="px-2.5 py-1 rounded-lg bg-slate-900 text-slate-500 border border-slate-800 text-[10px] font-medium"
+                      title="Aucun téléchargement officiel portable n'est proposé pour cet émulateur : RetroMad n'installe rien dans Windows."
+                    >
+                      Non disponible
+                    </span>
+                  ) : (
                   <button
                     type="button"
                     onClick={() => handleInstallSingle(ext.coreName)}
@@ -256,6 +264,7 @@ export const CoresAdminView: React.FC<CoresAdminViewProps> = ({
                     <Download className={`w-3 h-3 ${isBusy ? 'animate-spin' : ''}`} />
                     <span>{ext.isInstalled ? 'Réinstaller' : 'Télécharger'}</span>
                   </button>
+                  )}
                 </div>
               </div>
             );

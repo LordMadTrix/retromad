@@ -249,6 +249,8 @@ export interface ExtensionInfo {
   filePath?: string;
   fileSize?: number;
   extensions: string[];
+  /** false = aucun téléchargement officiel portable proposé pour cette entrée. */
+  downloadAvailable?: boolean;
 }
 
 export interface ExtensionProgress {

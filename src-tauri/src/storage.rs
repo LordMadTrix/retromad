@@ -151,21 +151,24 @@ impl StorageService {
             let _ = fs::create_dir_all(public_dir.join(sub));
         }
 
+        // Tout reste EN INTERNE, sur tous les OS : RetroArch et ses cœurs
+        // vivent dans `public/emulators/` (jamais `C:\RetroArch-Win64`).
         let is_windows = cfg!(target_os = "windows");
         let retroarch_path = if is_windows {
-            r"C:\RetroArch-Win64\retroarch.exe".to_string()
+            public_dir
+                .join("emulators")
+                .join("retroarch")
+                .join("retroarch.exe")
+                .to_string_lossy()
+                .to_string()
         } else {
             "/usr/bin/retroarch".to_string()
         };
-        let retroarch_cores_dir = if is_windows {
-            r"C:\RetroArch-Win64\cores".to_string()
-        } else {
-            public_dir
-                .join("emulators")
-                .join("cores")
-                .to_string_lossy()
-                .to_string()
-        };
+        let retroarch_cores_dir = public_dir
+            .join("emulators")
+            .join("cores")
+            .to_string_lossy()
+            .to_string();
 
         AppSettings {
             public_centralized: Some(true),
@@ -227,7 +230,18 @@ impl StorageService {
                 base_obj.insert(k.clone(), v.clone());
             }
         }
-        serde_json::from_value(merged_val).unwrap_or(defaults)
+        let mut settings: AppSettings = serde_json::from_value(merged_val).unwrap_or(defaults.clone());
+        // Migration des ANCIENNES valeurs d'usine Windows qui pointaient hors
+        // de l'application (`C:\RetroArch-Win64\...`) vers les dossiers
+        // internes. Seules ces valeurs d'usine connues sont remises en
+        // interne ; un chemin choisi par l'utilisateur n'est jamais touché.
+        if settings.retroarch_path == r"C:\RetroArch-Win64\retroarch.exe" {
+            settings.retroarch_path = defaults.retroarch_path.clone();
+        }
+        if settings.retroarch_cores_dir == r"C:\RetroArch-Win64\cores" {
+            settings.retroarch_cores_dir = defaults.retroarch_cores_dir.clone();
+        }
+        settings
     }
 
     /// Fusionne un objet partiel `Partial<AppSettings>` avec la configuration existante et sauvegarde.
