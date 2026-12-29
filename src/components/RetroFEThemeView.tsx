@@ -8,8 +8,14 @@
  *
  * Navigation : Firmes (Main) → Systèmes → Jeux ; clavier et manette ;
  * lancement de jeu par la chaîne existante de RetroMad ; playlist
- * complète / favoris au niveau jeux. La vue kiosque classique reste le
- * repli intégré quand le moteur est désactivé dans les réglages.
+ * complète / favoris au niveau jeux.
+ *
+ * Depuis la fusion « la borne = le thème », cette vue EST l'écran du
+ * mode borne. Les fonctions de la borne (crédits, widgets, projecteur,
+ * administration, sortie) vivent dans le panneau en surcouche géré par
+ * App (KioskSidebar) ; la vue signale ses échecs de chargement via
+ * onLoadError et App assure le repli (thème « Brandir », puis vue
+ * kiosque classique) — jamais d'écran mort.
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -60,6 +66,15 @@ interface RetroFEThemeViewProps {
   onLaunchGame: (game: Game) => void;
   onToggleFavorite: (gameId: string) => void;
   onUnlockAdmin: () => void;
+  /** Signalé quand le thème n'a pas pu être chargé : le parent décide du
+   * repli (autre thème, puis vue kiosque classique). */
+  onLoadError?: (themeName: string, message: string) => void;
+  /** L3 manette : basculer le panneau de fonctions en surcouche (parent). */
+  onToggleOverlay?: () => void;
+  /** Demande de sortie de la borne (Échap ou B à la racine des menus,
+   * Start manette) : le parent ouvre la modale PIN de sortie. À défaut,
+   * la racine retombe sur onUnlockAdmin (comportement historique). */
+  onRequestExit?: () => void;
   soundEnabled?: boolean;
   soundVolume?: number;
   hiddenCompanyIds?: string[];
@@ -840,6 +855,17 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
+  // Échec de chargement : prévenir le parent (qui décide du repli),
+  // une seule fois par erreur distincte.
+  const loadErrorSentRef = useRef('');
+  useEffect(() => {
+    if (phase !== 'error') return;
+    const key = `${themeName}|${errorMsg}`;
+    if (loadErrorSentRef.current === key) return;
+    loadErrorSentRef.current = key;
+    propsRef.current.onLoadError?.(themeName, errorMsg);
+  }, [phase, errorMsg, themeName]);
+
   // ------------------------------------------------------------ navigation
   /** Lance le jeu courant (chaîne de lancement existante de RetroMad). */
   const launchCurrentGame = useCallback(() => {
@@ -921,7 +947,12 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
     const nav = navRef.current;
     if (!rt) return;
     if (nav.level === 0) {
-      propsRef.current.onUnlockAdmin();
+      // Racine des menus : Échap / B = demande de sortie de la borne.
+      // Le parent ouvre la modale PIN ; à défaut de ce branchement,
+      // repli historique (ouverture de l'Administration).
+      const p = propsRef.current;
+      if (p.onRequestExit) p.onRequestExit();
+      else p.onUnlockAdmin();
       return;
     }
     rt.dispatch('onMenuExit');
@@ -1208,6 +1239,10 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
     if (edge(1)) ascend();
     if (edge(3)) toggleFavorite();
     if (edge(2)) cyclePlaylist();
+    // Start (9) : sortie de la borne (modale PIN, gérée par le parent).
+    if (edge(9)) propsRef.current.onRequestExit?.();
+    // L3 (10) : panneau de fonctions en surcouche (géré par le parent).
+    if (edge(10)) propsRef.current.onToggleOverlay?.();
     // Répétition du stick horizontal.
     const axis = gp.axes[0] ?? 0;
     const dir = axis < -0.5 ? -1 : axis > 0.5 ? 1 : 0;
@@ -1773,7 +1808,7 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
             Ouvrir l'Administration
           </button>
           <p className="text-slate-500 text-xs">
-            Désactivez le moteur de thèmes dans Borne &amp; Ambiance pour retrouver la vue kiosque classique.
+            La borne bascule automatiquement sur la vue kiosque classique quand le thème ne peut pas être chargé.
           </p>
         </div>
       </div>
@@ -1818,7 +1853,7 @@ export const RetroFEThemeView: React.FC<RetroFEThemeViewProps> = (props) => {
             {hud.level === 2 ? ` · playlist : ${hud.playlist === 'all' ? 'tous les jeux' : hud.playlist}` : ''}
           </p>
           <p className="text-[11px] text-white/40 font-mono text-right">
-            ←/→ défiler · ↑/↓ lettre · PgUp/PgDn genre · Entrée valider · Échap retour · F favori · Tab playlist · F9 second écran · F12 admin
+            ←/→ défiler · ↑/↓ lettre · PgUp/PgDn genre · Entrée valider · Échap retour (racine : quitter) · F favori · Tab playlist · F9 second écran · F12 admin · Start quitter · L3 menu
           </p>
         </div>
       )}

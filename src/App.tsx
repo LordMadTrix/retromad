@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
+import { ChevronRight, X } from 'lucide-react';
 import { System, Company, Game, AppSettings, BiosStatus, EmulatorProfile, ScrapeCandidate } from './types';
 import { Navigation, NavTab } from './components/Navigation';
 import { SystemSelector } from './components/SystemSelector';
 import { GameGrid } from './components/GameGrid';
 import { KioskArcadeView } from './components/KioskArcadeView';
+import { KioskSidebar } from './components/kiosk/KioskSidebar';
 import { RetroFEThemeView } from './components/RetroFEThemeView';
 import { useGamepad } from './hooks/useGamepad';
 import { usePhoneGamepad } from './hooks/usePhoneGamepad';
@@ -266,6 +268,15 @@ export const App: React.FC = () => {
   const [isAdminUnlocked, setIsAdminUnlocked] = useState(true);
   const [isPinModalOpen, setIsPinModalOpen] = useState(false);
 
+  // Borne = vue thème (fusion) : tentatives de chargement du thème de la
+  // borne. 0 = thème configuré, 1 = repli « Brandir », 2 = repli sur la
+  // vue kiosque classique (avec mention). Jamais d'écran mort.
+  const [themeAttempt, setThemeAttempt] = useState<0 | 1 | 2>(0);
+  // Panneau de fonctions (KioskSidebar) en surcouche sur la vue thème.
+  const [kioskOverlayOpen, setKioskOverlayOpen] = useState(false);
+  // Mention de repli au-dessus de la vue kiosque classique (fermable).
+  const [themeFallbackNoticeDismissed, setThemeFallbackNoticeDismissed] = useState(false);
+
   // Données (chargées immédiatement depuis le backend SQLite/mémoire Rust ou le chunk Web paresseux)
   const [systems, setSystems] = useState<System[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -294,8 +305,7 @@ export const App: React.FC = () => {
     kioskPin: '',
     kioskFullscreen: true,
     kioskOnlyFavorites: false,
-    themeEngineEnabled: false,
-    themeEngineName: 'Arcades',
+    themeEngineName: 'Brandir',
     kioskWidgets: {},
     kioskHiddenCompanies: [],
     kioskHiddenSystems: [],
@@ -792,6 +802,55 @@ export const App: React.FC = () => {
     }
   }, [playSelect, sidebarCollapsed]);
 
+  // ── Borne = vue thème : résolution du thème et replis ─────────────────
+  // Nom du thème de la borne : réglage utilisateur ; vide ou absent =
+  // « Brandir ». Si le thème configuré ne correspond à rien (ou est
+  // illisible) et que ce n'est pas déjà « Brandir », on retente avec
+  // « Brandir » ; si « Brandir » échoue aussi, repli sur la vue kiosque
+  // classique avec mention (voir themeAttempt).
+  const configuredThemeName = (settings.themeEngineName ?? '').trim();
+  const primaryThemeName = configuredThemeName || 'Brandir';
+  const effectiveThemeName = themeAttempt === 0 ? primaryThemeName : 'Brandir';
+  const kioskShowTheme = themeAttempt < 2;
+
+  const handleThemeLoadError = useCallback(() => {
+    setThemeAttempt((prev) => {
+      if (prev === 0) return primaryThemeName !== 'Brandir' ? 1 : 2;
+      return 2;
+    });
+  }, [primaryThemeName]);
+
+  // À chaque entrée en borne (ou changement du thème configuré), les
+  // tentatives, le panneau et la mention de repli repartent de zéro :
+  // la borne retente toujours le thème configuré d'abord.
+  useEffect(() => {
+    if (isKioskMode) {
+      setThemeAttempt(0);
+      setKioskOverlayOpen(false);
+      setThemeFallbackNoticeDismissed(false);
+    }
+  }, [isKioskMode, primaryThemeName]);
+
+  // Panneau de fonctions en surcouche sur la borne thème : mêmes gestes
+  // que les autres barres (clic au bord gauche, Ctrl+B, L3 manette).
+  const handleToggleKioskOverlay = useCallback(() => {
+    if (isPinModalOpen) return;
+    playSelect();
+    setKioskOverlayOpen((prev) => !prev);
+  }, [isPinModalOpen, playSelect]);
+
+  // Demande de sortie de la borne (bouton « Quitter la borne » des deux
+  // vues, Échap racine / Start dans le thème, F11) : modale PIN de
+  // sortie — saisie, ou création si aucun code n'est défini.
+  const handleRequestKioskExit = useCallback(() => {
+    playSelect();
+    setIsPinModalOpen(true);
+  }, [playSelect]);
+
+  // Widget de la borne actif ? Même règle que la vue kiosque classique :
+  // tout est visible sauf ce que les réglages éteignent explicitement.
+  const kioskWidgetOn = (id: string): boolean => (settings.kioskWidgets ?? {})[id] !== false;
+
   // Raccourcis clavier globaux : F1 = Guide PDF, F11 = Mode Kiosque
   // (promis par le manuel), F12 / Ctrl+Shift+A = Administration (bascule
   // ouvrir/fermer), Ctrl+K / Ctrl+F = recherche.
@@ -826,12 +885,16 @@ export const App: React.FC = () => {
         setIsSearchOpen(true);
       } else if (e.ctrlKey && e.key.toLowerCase() === 'b') {
         // Ctrl+B : barre latérale rétractable. Hors kiosque : celle de la
-        // vue standard (réglage persisté). En mode kiosque : App ne fait
-        // rien, c'est la barre latérale de la borne qui répond au même
-        // geste (voir KioskArcadeView, état de session propre).
+        // vue standard (réglage persisté). En borne thème : le panneau de
+        // fonctions en surcouche. En borne classique (repli thème), c'est
+        // la barre de KioskArcadeView qui répond elle-même au geste
+        // (état de session propre) — App ne fait rien pour ne pas
+        // basculer deux fois.
         e.preventDefault();
         if (!isKioskMode) {
           void handleToggleSidebar();
+        } else if (kioskShowTheme) {
+          handleToggleKioskOverlay();
         }
       } else if (e.altKey && e.key.toLowerCase() === 'c') {
         e.preventDefault();
@@ -840,7 +903,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', handleKeyShortcut);
     return () => window.removeEventListener('keydown', handleKeyShortcut);
-  }, [isKioskMode, playSelect, handleToggleCrt, handleToggleSidebar, settings.kioskFullscreen, currentTab]);
+  }, [isKioskMode, playSelect, handleToggleCrt, handleToggleSidebar, settings.kioskFullscreen, currentTab, kioskShowTheme, handleToggleKioskOverlay]);
 
 
 
@@ -1304,6 +1367,19 @@ export const App: React.FC = () => {
       await launchWithIntegratedPlayer(game);
     }
   };
+
+  // Hasard du panneau en surcouche sur la borne thème : la navigation
+  // interne du thème n'est pas pilotable de l'extérieur, donc le panneau
+  // tire un jeu au hasard dans tout le catalogue et le lance directement
+  // (même chaîne de lancement que partout ailleurs).
+  const handleOverlayRandomGame = useCallback(() => {
+    if (games.length === 0) return;
+    playDice();
+    const randGame = games[Math.floor(Math.random() * games.length)];
+    setKioskOverlayOpen(false);
+    showNotification(`🎲 Hasard : ${randGame.cleanTitle}`, 'info');
+    void handleLaunchGame(randGame);
+  }, [games, playDice, handleLaunchGame]);
 
   const handleToggleFavorite = async (gameId: string) => {
     playFavorite();
@@ -1769,25 +1845,71 @@ export const App: React.FC = () => {
       )}
 
       {isKioskMode ? (
-        settings.themeEngineEnabled ? (
-          <RetroFEThemeView
-            games={games}
-            systems={systems}
-            companies={companies}
-            themeName={settings.themeEngineName || 'Arcades'}
-            onLaunchGame={handleLaunchGame}
-            onToggleFavorite={handleToggleFavorite}
-            onUnlockAdmin={() => {
-              playSelect();
-              setIsSettingsOpen(true);
-            }}
-            soundEnabled={settings.soundEnabled}
-            soundVolume={settings.soundVolume ?? 0.8}
-            hiddenCompanyIds={settings.kioskHiddenCompanies ?? []}
-            hiddenSystemIds={settings.kioskHiddenSystems ?? []}
-            companyOrder={settings.kioskCompanyOrder ?? []}
-          />
+        kioskShowTheme ? (
+          <>
+            <RetroFEThemeView
+              key={effectiveThemeName}
+              games={games}
+              systems={systems}
+              companies={companies}
+              themeName={effectiveThemeName}
+              onLaunchGame={handleLaunchGame}
+              onToggleFavorite={handleToggleFavorite}
+              onUnlockAdmin={() => {
+                playSelect();
+                setIsSettingsOpen(true);
+              }}
+              onLoadError={handleThemeLoadError}
+              onToggleOverlay={handleToggleKioskOverlay}
+              onRequestExit={handleRequestKioskExit}
+              soundEnabled={settings.soundEnabled}
+              soundVolume={settings.soundVolume ?? 0.8}
+              hiddenCompanyIds={settings.kioskHiddenCompanies ?? []}
+              hiddenSystemIds={settings.kioskHiddenSystems ?? []}
+              companyOrder={settings.kioskCompanyOrder ?? []}
+            />
+            {/* Panneau de fonctions de la borne, EN SURCOUCHE sur le
+                thème : fermé = simple déclencheur discret au bord
+                gauche ; ouvert = le panneau KioskSidebar complet
+                (crédits, Hasard, widgets conditionnels, Projecteur,
+                Aide PDF, Administration et « Quitter la borne »). Il ne
+                déplace pas le thème et ne capte aucun de ses clics
+                quand il est fermé. */}
+            {kioskOverlayOpen ? (
+              <div className="fixed inset-y-0 left-0 z-[45] flex">
+                <KioskSidebar
+                  open
+                  onToggle={handleToggleKioskOverlay}
+                  onCoin={kioskWidgetOn('credits') ? () => playCoin() : undefined}
+                  onRandom={kioskWidgetOn('random') ? handleOverlayRandomGame : undefined}
+                  onOpenJukebox={kioskWidgetOn('music') ? () => { playSelect(); setIsJukeboxModalOpen(true); } : undefined}
+                  onOpenAchievements={kioskWidgetOn('achievements') ? () => { playSelect(); setIsAchievementsModalOpen(true); } : undefined}
+                  onOpenTournament={kioskWidgetOn('tournament') ? () => { playSelect(); setIsTournamentModalOpen(true); } : undefined}
+                  onOpenManuals={kioskWidgetOn('manuals') ? () => { playSelect(); setActiveManualGameId(undefined); setIsManualsModalOpen(true); } : undefined}
+                  onOpenShaderProfiles={kioskWidgetOn('shaders') ? () => { playSelect(); setIsShaderProfilesModalOpen(true); } : undefined}
+                  onOpenSpeedrun={kioskWidgetOn('speedrun') ? () => { playSelect(); setIsSpeedrunModalOpen(true); } : undefined}
+                  crtEnabled={!!settings.crtEffect}
+                  onToggleCrt={handleToggleCrt}
+                  onOpenThemeStudio={() => { playSelect(); setIsCommunityThemeStudioOpen(true); }}
+                  onOpenProjectorModal={() => { playSelect(); setIsProjectorModalOpen(true); }}
+                  onOpenUserManualPdf={() => { playSelect(); setIsUserManualPdfOpen(true); }}
+                  onUnlockAdmin={() => { playSelect(); setIsSettingsOpen(true); }}
+                  onExitKiosk={handleRequestKioskExit}
+                />
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleToggleKioskOverlay}
+                title="Menu de la borne (Ctrl+B / L3 manette)"
+                className="fixed left-0 top-1/2 -translate-y-1/2 z-[45] w-5 h-24 rounded-r-xl bg-slate-950/70 hover:bg-slate-900/90 border border-l-0 border-slate-700/70 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer backdrop-blur-sm transition"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            )}
+          </>
         ) : (
+          <>
         <KioskArcadeView
           games={visibleGames}
           systems={systems}
@@ -1855,7 +1977,25 @@ export const App: React.FC = () => {
           }}
           onReloadGames={handleScanRoms}
           onEnterKiosk={handleEnterKiosk}
+          onExitKiosk={handleRequestKioskExit}
         />
+            {/* Mention discrète et fermable du repli : le thème de la
+                borne n'a pas pu être chargé, la vue kiosque classique
+                prend le relais — jamais d'écran mort. */}
+            {!themeFallbackNoticeDismissed && (
+              <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[45] flex items-center gap-3 px-4 py-2 rounded-xl bg-amber-950/90 border border-amber-500/50 text-amber-200 text-xs font-semibold shadow-xl backdrop-blur-sm">
+                <span>Thème « {primaryThemeName} » illisible : borne classique affichée.</span>
+                <button
+                  type="button"
+                  onClick={() => setThemeFallbackNoticeDismissed(true)}
+                  title="Masquer la mention"
+                  className="text-amber-300 hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </>
         )
       ) : (
         <div className="flex-1 flex flex-row min-h-0">

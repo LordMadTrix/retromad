@@ -408,8 +408,9 @@ pub struct AppSettings {
     pub kiosk_pin: String,
     pub kiosk_fullscreen: bool,
     pub kiosk_only_favorites: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub theme_engine_enabled: Option<bool>,
+    // L'ancien champ theme_engine_enabled a ete retire : la borne affiche
+    // toujours le theme. Un reglage qui le contient encore est lu sans
+    // erreur (champ inconnu ignore) et le perd a la sauvegarde.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme_engine_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

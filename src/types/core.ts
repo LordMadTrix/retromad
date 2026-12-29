@@ -201,9 +201,11 @@ export interface AppSettings {
   kioskPin: string;
   kioskFullscreen: boolean;
   kioskOnlyFavorites: boolean;
-  /** Moteur de thèmes RetroFE (couche 3) : activé explicitement, sinon vue kiosque classique. */
-  themeEngineEnabled?: boolean;
-  /** Nom du thème RetroFE à charger (dossier themes/<nom> des données de l'application). */
+  /** Nom du thème RetroFE de la borne (dossier themes/<nom> des données de
+   * l'application). La borne affiche toujours ce thème ; vide ou
+   * introuvable : « Brandir » ; illisible : repli automatique sur la vue
+   * kiosque classique. (L'ancien booléen d'activation a été retiré : les
+   * réglages qui le contiennent encore le perdent à la sauvegarde.) */
   themeEngineName?: string;
   kioskWidgets?: Record<string, boolean | string>;
   kioskHiddenCompanies?: string[];

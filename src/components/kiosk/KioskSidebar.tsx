@@ -22,6 +22,7 @@ import {
   ArrowLeft,
   Projector,
   Settings,
+  LogOut,
 } from 'lucide-react';
 
 /**
@@ -40,6 +41,14 @@ import {
  * SESSION propre à la borne, géré par KioskArcadeView (fermée à chaque
  * entrée en mode borne) — il ne touche pas au réglage persisté
  * sidebarCollapsed de la vue standard.
+ *
+ * DOUBLE USAGE (fusion « la borne = le thème ») : ce même panneau sert
+ * aussi de SURCOUCHE par-dessus la vue thème RetroFE, qui est devenue
+ * l'écran de la borne. Dans ce rôle, App le monte en position fixe et ne
+ * lui passe ni fil d'Ariane ni sélecteur de vue (la navigation appartient
+ * au thème) : seuls les handlers fournis sont affichés. Le bouton
+ * « Quitter la borne » (onExitKiosk, modale PIN de sortie) est présent
+ * dans LES DEUX vues de borne, tout en bas du panneau.
  */
 
 export type KioskSidebarViewMode = 'showcase' | 'grid' | 'wheel' | 'list';
@@ -48,15 +57,17 @@ export type KioskSidebarStep = 'companies' | 'consoles' | 'games';
 export interface KioskSidebarProps {
   open: boolean;
   onToggle: () => void;
-  step: KioskSidebarStep;
+  /** Niveau de navigation de la borne maison (absent en surcouche thème :
+   * le fil d'Ariane et les boutons Retour ne sont alors pas affichés). */
+  step?: KioskSidebarStep;
   /** Libellé firme du fil d'Ariane (déjà résolu et en majuscules), ou null. */
   companyLabel?: string | null;
   /** Libellé système du fil d'Ariane (déjà en majuscules), ou null. */
   systemLabel?: string | null;
-  onBackToCompanies: () => void;
+  onBackToCompanies?: () => void;
   /** Clic sur la firme du fil d'Ariane (actif seulement au niveau jeux). */
   onBreadcrumbCompany?: () => void;
-  onBackToConsoles: () => void;
+  onBackToConsoles?: () => void;
   /** Monnayeur « CRÉDITS: 99 » — présent seulement si le widget est actif. */
   onCoin?: () => void;
   /** Bouton Hasard — présent seulement si le widget est actif. */
@@ -84,6 +95,9 @@ export interface KioskSidebarProps {
   onOpenProjectorModal?: () => void;
   onOpenUserManualPdf?: () => void;
   onUnlockAdmin: () => void;
+  /** Sortie de la borne par bouton visible (modale PIN de sortie, gérée
+   * par App). Affiché tout en bas du panneau quand il est fourni. */
+  onExitKiosk?: () => void;
 }
 
 interface SidebarRowProps {
@@ -114,7 +128,7 @@ const SidebarRow: React.FC<SidebarRowProps> = ({ icon, label, title, onClick, cl
 export const KioskSidebar: React.FC<KioskSidebarProps> = ({
   open,
   onToggle,
-  step,
+  step = 'companies',
   companyLabel,
   systemLabel,
   onBackToCompanies,
@@ -142,6 +156,7 @@ export const KioskSidebar: React.FC<KioskSidebarProps> = ({
   onOpenProjectorModal,
   onOpenUserManualPdf,
   onUnlockAdmin,
+  onExitKiosk,
 }) => {
   /* ── ÉTAT FERMÉ : simple liseré fin avec bouton hamburger ───────────── */
   if (!open) {
@@ -194,7 +209,9 @@ export const KioskSidebar: React.FC<KioskSidebarProps> = ({
         </button>
       </div>
 
-      {/* Fil d'Ariane (même navigation que l'ancien en-tête) */}
+      {/* Fil d'Ariane (même navigation que l'ancien en-tête) — absent en
+          surcouche thème, où la navigation appartient au thème. */}
+      {onBackToCompanies && (
       <div className="px-3 pb-2 flex flex-col gap-1 text-xs font-black">
         <button
           type="button"
@@ -236,6 +253,7 @@ export const KioskSidebar: React.FC<KioskSidebarProps> = ({
           </div>
         )}
       </div>
+      )}
 
       <div className="h-px bg-slate-800 mx-3" />
 
@@ -404,7 +422,7 @@ export const KioskSidebar: React.FC<KioskSidebarProps> = ({
         )}
 
         {/* Boutons Retour (selon le niveau, comme dans l'ancien en-tête) */}
-        {step === 'consoles' && (
+        {step === 'consoles' && onBackToCompanies && (
           <SidebarRow
             icon={<ArrowLeft className="w-3.5 h-3.5 shrink-0" />}
             label="Firmes"
@@ -414,7 +432,7 @@ export const KioskSidebar: React.FC<KioskSidebarProps> = ({
           />
         )}
 
-        {step === 'games' && (
+        {step === 'games' && onBackToConsoles && (
           <SidebarRow
             icon={<ArrowLeft className="w-3.5 h-3.5 shrink-0" />}
             label="Consoles"
@@ -455,6 +473,16 @@ export const KioskSidebar: React.FC<KioskSidebarProps> = ({
           onClick={onUnlockAdmin}
           className="bg-slate-800/80 hover:bg-cyan-500/20 text-slate-300 hover:text-cyan-300 border-slate-700 hover:border-cyan-500/50 shadow-lg"
         />
+
+        {onExitKiosk && (
+          <SidebarRow
+            icon={<LogOut className="w-3.5 h-3.5 text-rose-400 shrink-0" />}
+            label="Quitter la borne"
+            title="Quitter le mode borne (code PIN requis)"
+            onClick={onExitKiosk}
+            className="bg-rose-950/80 hover:bg-rose-900 text-rose-300 border-rose-500/40"
+          />
+        )}
       </div>
     </aside>
   );

@@ -73,6 +73,8 @@ interface KioskArcadeViewProps {
   onReloadGames?: () => void;
   /** Entrée en mode Kiosque complet (délégué à App : handleEnterKiosk) */
   onEnterKiosk?: () => void;
+  /** Sortie de la borne par le bouton visible de la barre (modale PIN, via App) */
+  onExitKiosk?: () => void;
 }
 
 type KioskStep = 'companies' | 'consoles' | 'games';
@@ -255,6 +257,7 @@ export const KioskArcadeView: React.FC<KioskArcadeViewProps> = ({
   onOpenThemeStudio,
   onReloadGames,
   onEnterKiosk,
+  onExitKiosk,
 }) => {
   // Navigation hiérarchique Kiosk à 3 niveaux : Firmes -> Consoles -> ROMs
   const [step, setStep] = useState<KioskStep>('companies');
@@ -1057,6 +1060,7 @@ export const KioskArcadeView: React.FC<KioskArcadeViewProps> = ({
         onOpenProjectorModal={onOpenProjectorModal}
         onOpenUserManualPdf={onOpenUserManualPdf}
         onUnlockAdmin={onUnlockAdmin}
+        onExitKiosk={onExitKiosk}
       />
 
       {/* COLONNE PRINCIPALE : bannières, niveaux de la borne et barre
