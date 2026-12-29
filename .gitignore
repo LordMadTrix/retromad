@@ -43,3 +43,6 @@ public/roms/_index.json
 !public/roms/**/_INFOS_EXTENSIONS.txt
 !public/roms/**/.gitkeep
 
+
+# Staging et artefacts du build installeur (scripts/build-setup.ps1)
+build-setup/
